@@ -22,10 +22,10 @@ Usage:
 
 from typing import Any
 
-import dspy
+from .cancellation import CancellableLM
 
 
-class ReasoningLM(dspy.LM):
+class ReasoningLM(CancellableLM):
     """LM wrapper that handles reasoning models' content/reasoning_content split."""
 
     def forward(

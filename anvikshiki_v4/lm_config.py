@@ -35,7 +35,7 @@ So selection is explicit here:
                        as a fact about the input rather than about the budget.
 
 Reasoning models route JSON to `reasoning_content` rather than `content`, so
-those providers get `ReasoningLM`; the rest get a plain `dspy.LM`. Which one a
+those providers get `ReasoningLM`; the rest get a plain `CancellableLM`. Which one a
 provider needs is a property of its default model, so it is declared alongside
 it rather than inferred at the call site.
 """
@@ -48,6 +48,7 @@ from typing import Optional
 
 import dspy
 
+from .cancellation import CancellableLM
 from .reasoning_lm import ReasoningLM
 
 # Not 4096. That budget was measured truncating real responses, and the
@@ -244,7 +245,8 @@ def build_lm(
         lm_kwargs["api_base"] = (chosen.api_base.format(model=model_id.removeprefix("openai/"))
                                  if templated else chosen.api_base)
 
-    cls = ReasoningLM if chosen.reasoning else dspy.LM
+    # Both check the query's cancellation flag before every call (#316).
+    cls = ReasoningLM if chosen.reasoning else CancellableLM
     return cls(model_id, **lm_kwargs), chosen, model_id
 
 

@@ -45,6 +45,7 @@ from anvikshiki_v4.lm_config import (
     build_lm,
     select_provider,
 )
+from anvikshiki_v4.cancellation import CancellableLM
 from anvikshiki_v4.reasoning_lm import ReasoningLM
 
 ALL_KEY_ENVS = [p.env_key for p in PROVIDERS] + [
@@ -270,7 +271,9 @@ def test_kie_alone_is_reachable_without_naming_it(monkeypatch):
 def test_kie_builds_a_plain_lm_at_its_models_own_endpoint(monkeypatch):
     _set(monkeypatch, KIE_API_KEY="k", ANVI_LM_PROVIDER="kie")
     lm, provider, model = build_lm()
-    assert type(lm) is dspy.LM
+    # "Plain" means without the reasoning-content handling: the plain class
+    # is CancellableLM since #316, a dspy.LM that checks for cancellation.
+    assert type(lm) is CancellableLM
     assert model == "openai/gemini-3-pro"
     assert lm.kwargs["api_base"] == "https://api.kie.ai/gemini-3-pro/v1"
 

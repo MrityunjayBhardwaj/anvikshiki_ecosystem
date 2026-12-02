@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import enum
 import json
+import threading
 import time
 import traceback
 from collections.abc import AsyncIterable
@@ -12,6 +13,7 @@ from collections.abc import AsyncIterable
 from . import engine_state as _es
 from .debug import DEBUG_MODE, get_logger
 from anvikshiki_v4 import GroundingMode
+from anvikshiki_v4.cancellation import QueryCancelled, cancellable
 
 log = get_logger("anvikshiki.sse_pipeline")
 
@@ -232,6 +234,9 @@ async def stream_query(query: str, mode: str) -> AsyncIterable[str]:
     engine = _es.state.require()
     grounding_mode = mode_enum(mode)
     queue: asyncio.Queue[str | None] = asyncio.Queue()
+    # Set when the client leaves before the result (#316): the engine's next
+    # model call then refuses to start instead of spending on nobody.
+    cancel = threading.Event()
 
     log.debug("═" * 60)
     log.debug("STREAM QUERY RECEIVED")
@@ -246,9 +251,10 @@ async def stream_query(query: str, mode: str) -> AsyncIterable[str]:
             # ── 1. Engine call ────────────────────────────────────────────────
             log.debug("→ [ENGINE] forward_with_coverage() starting ...")
             t0 = time.perf_counter()
-            full_result = await asyncio.to_thread(
-                engine.forward_with_coverage, query, mode=grounding_mode,
-            )
+            with cancellable(cancel):
+                full_result = await asyncio.to_thread(
+                    engine.forward_with_coverage, query, mode=grounding_mode,
+                )
             t_engine = time.perf_counter() - t0
             log.debug("← [ENGINE] forward_with_coverage() done  [%.3fs]", t_engine)
 
@@ -428,6 +434,8 @@ async def stream_query(query: str, mode: str) -> AsyncIterable[str]:
             log.debug("STREAM QUERY DONE  engine=%.3fs  total=%.3fs", t_engine, t_total_elapsed)
             log.debug("═" * 60)
 
+        except QueryCancelled:
+            log.info("STREAM QUERY CANCELLED — the client left; no further model calls")
         except Exception as exc:
             log.error("╔═ STREAM QUERY ERROR ══════════════════════════════════╗")
             log.error("║  %s: %s", type(exc).__name__, exc)
@@ -440,8 +448,17 @@ async def stream_query(query: str, mode: str) -> AsyncIterable[str]:
 
     asyncio.create_task(run())
 
-    while True:
-        item = await queue.get()
-        if item is None:
-            break
-        yield item
+    finished = False
+    try:
+        while True:
+            item = await queue.get()
+            if item is None:
+                finished = True
+                break
+            yield item
+    finally:
+        # Reached without `finished` when the server stops this generator
+        # because the client disconnected (a closed tab, the Stop button).
+        if not finished:
+            cancel.set()
+            log.info("STREAM CLIENT LEFT before the result — cancelling the query")

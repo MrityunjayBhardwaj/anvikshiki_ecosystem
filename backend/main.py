@@ -11,12 +11,14 @@ Endpoints:
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Request
 from fastapi.responses import StreamingResponse
 
 from .models import (
@@ -27,6 +29,7 @@ from .models import (
 )
 from . import engine_state as _es
 from .debug import get_logger
+from anvikshiki_v4.cancellation import QueryCancelled, cancellable
 from anvikshiki_v4.lm_config import NoProviderAvailable
 from .sse_pipeline import stream_query, _prediction_to_dict, mode_enum, client_message
 
@@ -143,8 +146,21 @@ async def kb_inspect() -> KBInfo:
 
 # ── Query ─────────────────────────────────────────────────────────────────────
 
+# How often the sync endpoint looks for a client that has gone away.
+DISCONNECT_POLL_SECONDS = 1.0
+
+
+def _log_abandoned(task: asyncio.Future) -> None:
+    exc = None if task.cancelled() else task.exception()
+    if isinstance(exc, QueryCancelled):
+        log.info("POST /api/query CANCELLED — the client left; no further model calls")
+    else:
+        log.info("POST /api/query abandoned query ended: %s",
+                 type(exc).__name__ if exc else "completed")
+
+
 @app.post("/api/query")
-async def query(req: QueryRequest) -> dict:
+async def query(req: QueryRequest, request: Request) -> dict:
     """Synchronous query — blocks until full result ready. Returns EngineResult JSON."""
     log.debug("POST /api/query  query=%r  mode=%r", req.query[:80], req.mode)
     try:
@@ -160,10 +176,26 @@ async def query(req: QueryRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     t0 = time.perf_counter()
-    try:
-        result = await asyncio.to_thread(
+    # Nothing stops a request handler when its client leaves, so this one
+    # looks: a client that has gone gets its query cancelled, and the engine's
+    # next model call refuses to start (#316). The stream does the same when
+    # the server closes it.
+    cancel = threading.Event()
+    with cancellable(cancel):
+        work = asyncio.ensure_future(asyncio.to_thread(
             engine.forward_with_coverage, req.query, mode=mode,
-        )
+        ))
+    while not work.done():
+        await asyncio.wait({work}, timeout=DISCONNECT_POLL_SECONDS)
+        if not work.done() and await request.is_disconnected():
+            cancel.set()
+            log.info("POST /api/query CLIENT LEFT before the result — cancelling the query")
+            # Nobody will read the outcome; retrieve it (so it is not reported
+            # as an exception never retrieved) and log how the engine stopped.
+            work.add_done_callback(_log_abandoned)
+            raise HTTPException(status_code=499, detail="client closed request")
+    try:
+        result = work.result()
         elapsed = time.perf_counter() - t0
         result_dict = _prediction_to_dict(result)
         log.debug("POST /api/query COMPLETE  args=%d  attacks=%d  conf=%.4f  [%.3fs]",
