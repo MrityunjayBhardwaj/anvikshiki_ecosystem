@@ -102,6 +102,16 @@ class GroundingResult(BaseModel):
             "not name one' never reads as 'not a yes/no question'."
         ),
     )
+    subjects_aligned: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Ensemble members whose one subject was renamed to the majority's "
+            "before voting, e.g. 'rollout 2: business -> startup' (#313). "
+            "Empty when nothing was renamed, so the result always says "
+            "whether the vote was counted on what the members wrote. The "
+            "engine's answer does not carry it yet (#321)."
+        ),
+    )
     refinement_rounds: int = 0
     clarification_needed: bool = False
 
@@ -398,6 +408,90 @@ def _consensus(
     return consensus, disputed
 
 
+def _align_subjects(
+    pred_sets: list[set[str]],
+    asks: list[Optional[str]],
+    threshold: float = CONSENSUS_THRESHOLD,
+) -> tuple[list[set[str]], list[Optional[str]], list[str]]:
+    """Rename a member's one subject to the majority's before voting (#313).
+
+    `_consensus` keys votes on the normalised entity, which merges `firm` and
+    `the_firm` but not two different words. Live, on "Our startup is growing
+    fast...", four rollouts wrote `startup` and one wrote `business` for the
+    same three findings. Those three each got one vote, landed in `disputed`,
+    and pulled confidence to 0.33, so a unanimous reading was refused as
+    unclear.
+
+    A member is renamed only when the ensemble can only be about one subject:
+    - no member names two subjects. One that does may be reading a question
+      about two companies, so nothing is renamed and the entity key keeps them
+      apart, as before;
+    - more than `threshold` of the members name the same subject. Without a
+      majority there is nothing to align to;
+    - every predicate name the member wrote is one a majority member wrote.
+      A member with findings of its own may be the only one that noticed a
+      second company, so it keeps its subject.
+    A renamed member's `asks` is renamed with it, because the target is voted
+    on the same key. Members that name no subject are left alone.
+
+    Returns the new predicate sets, the new asks, and one line per renamed
+    member, which the grounding result carries so it shows the vote was not
+    counted on what was written.
+    """
+    def subjects(preds: set[str], ask: Optional[str]) -> set[str]:
+        written = [predicate_entity(p) for p in preds]
+        if ask is not None:
+            written.append(predicate_entity(ask))
+        return {normalize_entity(e) for e in written if e is not None} - {None}
+
+    per_member = [subjects(p, a) for p, a in zip(pred_sets, asks)]
+    if any(len(s) > 1 for s in per_member):
+        return pred_sets, asks, []
+
+    backers: dict[str, int] = {}
+    for s in per_member:
+        for e in s:
+            backers[e] = backers.get(e, 0) + 1
+    if not backers:
+        return pred_sets, asks, []
+    majority = min(backers, key=lambda e: (-backers[e], e))
+    if backers[majority] <= len(pred_sets) * threshold:
+        return pred_sets, asks, []
+
+    # The spelling to write: the one most majority members used.
+    spellings: dict[str, int] = {}
+    for preds, s in zip(pred_sets, per_member):
+        if s == {majority}:
+            for raw in {predicate_entity(p) for p in preds} - {None}:
+                spellings[raw] = spellings.get(raw, 0) + 1
+    target = min(spellings, key=lambda w: (-spellings[w], w)) if spellings else majority
+
+    def renamed(pred: str) -> str:
+        if predicate_entity(pred) is None:
+            return pred
+        return with_entity(predicate_name(pred), target)
+
+    # Only a member that found what the majority found is renamed. One that
+    # names another company with findings of its own may be the only member
+    # that noticed a second subject ("Acme acquired Globex"); renaming it
+    # would hand Globex's facts to Acme.
+    majority_names = {predicate_name(p)
+                      for preds, s in zip(pred_sets, per_member) if s == {majority}
+                      for p in preds}
+
+    new_sets, new_asks, aligned = [], [], []
+    for i, (preds, ask, s) in enumerate(zip(pred_sets, asks, per_member)):
+        if s and s != {majority} and {predicate_name(p) for p in preds} <= majority_names:
+            (own,) = s
+            new_sets.append({renamed(p) for p in preds})
+            new_asks.append(renamed(ask) if ask is not None else None)
+            aligned.append(f"rollout {i}: {own} -> {target}")
+        else:
+            new_sets.append(preds)
+            new_asks.append(ask)
+    return new_sets, new_asks, aligned
+
+
 _NO_ASKS = {"", "none", "null", "n/a", "na", "-"}
 
 
@@ -556,6 +650,8 @@ class GroundingPipeline(dspy.Module):
         # Compute consensus
         all_pred_sets = [set(g.predicates) for g in groundings]
         all_vyapti_sets = [set(g.relevant_vyaptis) for g in groundings]
+        all_pred_sets, all_asks, subjects_aligned = _align_subjects(
+            all_pred_sets, [_asks_of(g) for g in groundings])
 
         consensus_preds, disputed_preds = _consensus(all_pred_sets)
 
@@ -576,6 +672,7 @@ class GroundingPipeline(dspy.Module):
                 confidence=confidence,
                 disputed=sorted(disputed_preds),
                 warnings=["Grounding confidence too low — requesting clarification"],
+                subjects_aligned=subjects_aligned,
                 clarification_needed=True,
             )
 
@@ -625,8 +722,7 @@ class GroundingPipeline(dspy.Module):
         advisories: list[Advisory] = []
         advisories.extend(self._check_scope(candidate_preds))
 
-        asks, asks_rejected = _checked_asks(
-            _asks_consensus([_asks_of(g) for g in groundings]), self.ks)
+        asks, asks_rejected = _checked_asks(_asks_consensus(all_asks), self.ks)
         return GroundingResult(
             predicates=candidate_preds,
             confidence=confidence,
@@ -636,6 +732,7 @@ class GroundingPipeline(dspy.Module):
             relevant_vyaptis=candidate_vyaptis,
             asks=asks,
             asks_rejected=asks_rejected,
+            subjects_aligned=subjects_aligned,
             refinement_rounds=refinement_rounds,
             clarification_needed=False,
         )
