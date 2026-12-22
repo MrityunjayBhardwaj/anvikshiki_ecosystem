@@ -107,8 +107,9 @@ class GroundingResult(BaseModel):
         description=(
             "Ensemble members whose one subject was renamed to the majority's "
             "before voting, e.g. 'rollout 2: business -> startup' (#313). "
-            "Empty when nothing was renamed, so a trace always says whether "
-            "the vote was counted on what the members wrote."
+            "Empty when nothing was renamed, so the result always says "
+            "whether the vote was counted on what the members wrote. The "
+            "engine's answer does not carry it yet (#321)."
         ),
     )
     refinement_rounds: int = 0
@@ -434,8 +435,8 @@ def _align_subjects(
     on the same key. Members that name no subject are left alone.
 
     Returns the new predicate sets, the new asks, and one line per renamed
-    member, which the result carries so a trace shows the vote was not counted
-    on what was written.
+    member, which the grounding result carries so it shows the vote was not
+    counted on what was written.
     """
     def subjects(preds: set[str], ask: Optional[str]) -> set[str]:
         written = [predicate_entity(p) for p in preds]
