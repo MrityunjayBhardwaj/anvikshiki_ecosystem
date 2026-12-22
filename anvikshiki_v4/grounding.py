@@ -426,7 +426,10 @@ def _align_subjects(
       about two companies, so nothing is renamed and the entity key keeps them
       apart, as before;
     - more than `threshold` of the members name the same subject. Without a
-      majority there is nothing to align to.
+      majority there is nothing to align to;
+    - every predicate name the member wrote is one a majority member wrote.
+      A member with findings of its own may be the only one that noticed a
+      second company, so it keeps its subject.
     A renamed member's `asks` is renamed with it, because the target is voted
     on the same key. Members that name no subject are left alone.
 
@@ -467,9 +470,17 @@ def _align_subjects(
             return pred
         return with_entity(predicate_name(pred), target)
 
+    # Only a member that found what the majority found is renamed. One that
+    # names another company with findings of its own may be the only member
+    # that noticed a second subject ("Acme acquired Globex"); renaming it
+    # would hand Globex's facts to Acme.
+    majority_names = {predicate_name(p)
+                      for preds, s in zip(pred_sets, per_member) if s == {majority}
+                      for p in preds}
+
     new_sets, new_asks, aligned = [], [], []
     for i, (preds, ask, s) in enumerate(zip(pred_sets, asks, per_member)):
-        if s and s != {majority}:
+        if s and s != {majority} and {predicate_name(p) for p in preds} <= majority_names:
             (own,) = s
             new_sets.append({renamed(p) for p in preds})
             new_asks.append(renamed(ask) if ask is not None else None)

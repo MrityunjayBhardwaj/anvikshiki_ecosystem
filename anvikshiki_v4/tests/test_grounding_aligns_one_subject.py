@@ -134,6 +134,24 @@ def test_bare_predicates_and_empty_members_are_left_alone():
     assert aligned == [] and new_sets == sets
 
 
+def test_a_member_with_findings_the_majority_lacks_is_not_renamed():
+    """"Acme acquired Globex": one rollout reads only Globex, with a finding
+    nobody else made. It may be the one that noticed a second company, so its
+    facts stay Globex's rather than becoming Acme's."""
+    sets = [{"organizational_growth(acme)"}] * 4 + [
+        {"not_positive_unit_economics(globex)"}]
+    new_sets, _, aligned = _align_subjects(sets, [None] * 5)
+    assert aligned == [] and new_sets == sets
+
+
+def test_a_member_with_a_subset_of_the_majoritys_findings_is_renamed():
+    """The control for the one above: same shape, findings the majority made."""
+    sets = [{"organizational_growth(acme)", "commercial_enterprise(acme)"}] * 4 + [
+        {"organizational_growth(globex)"}]
+    _, _, aligned = _align_subjects(sets, [None] * 5)
+    assert aligned == ["rollout 4: globex -> acme"]
+
+
 def test_the_majority_spelling_is_the_one_written():
     """Normalised forms decide who agrees; the written form is what is kept."""
     sets = [{"organizational_growth(the_startup)"}] * 3 + [
