@@ -334,7 +334,11 @@ def export_proposed_yaml(
     """Export proposed vyaptis to a YAML file for offline review."""
     all_proposed = stage_d.new_vyaptis + stage_d.refinement_vyaptis
     data = {
-        "proposed_vyaptis": [_vyapti_to_yaml_dict(v) for v in all_proposed],
+        # The whole record, not the card's display dict. The display dict
+        # nests confidence and leaves out provenance, so a reviewer who
+        # reloaded this file saw default confidence values and a rule marked
+        # as never looked up, and approved those into the base (#337).
+        "proposed_vyaptis": [v.model_dump(mode="json") for v in all_proposed],
         "new_count": len(stage_d.new_vyaptis),
         "refinement_count": len(stage_d.refinement_vyaptis),
     }
@@ -350,6 +354,30 @@ def export_approved_yaml(
     data = knowledge_store.model_dump(mode="json")
     with open(output_path, "w") as f:
         yaml.dump(data, f, default_flow_style=False, sort_keys=False)
+
+
+def proposed_from_yaml_dict(vd: dict) -> ProposedVyapti:
+    """One entry of a proposals file, as the proposal that was exported.
+
+    Files written before #337 used the card's display dict, with confidence
+    nested as `confidence: {existence, formulation, evidence}`. Read with
+    `ProposedVyapti(**vd)`, that key was ignored and all three values fell
+    back to defaults without a word. It is unpacked here. Any other key the
+    model does not know is an error rather than a silent loss.
+    """
+    vd = dict(vd)
+    nested = vd.pop("confidence", None)
+    if isinstance(nested, dict):
+        for old_key, field in (("existence", "confidence_existence"),
+                               ("formulation", "confidence_formulation"),
+                               ("evidence", "evidence_type")):
+            if old_key in nested:
+                vd.setdefault(field, nested[old_key])
+    unknown = set(vd) - set(ProposedVyapti.model_fields)
+    if unknown:
+        raise ValueError(
+            f"proposal {vd.get('id', '?')}: unknown keys {sorted(unknown)}")
+    return ProposedVyapti.model_validate(vd)
 
 
 # ─── CLI Entry Point ─────────────────────────────────────────
@@ -388,7 +416,7 @@ def main() -> None:
 
     proposed_vyaptis = []
     for vd in proposed_data.get("proposed_vyaptis", []):
-        proposed_vyaptis.append(ProposedVyapti(**vd))
+        proposed_vyaptis.append(proposed_from_yaml_dict(vd))
 
     stage_d = StageDOutput(
         new_vyaptis=proposed_vyaptis[: proposed_data.get("new_count", 0)],
