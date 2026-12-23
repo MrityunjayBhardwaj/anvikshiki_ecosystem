@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Circle, Loader2, AlertCircle, ChevronRight } from "lucide-react";
+import { CheckCircle2, Circle, CircleSlash, Loader2, AlertCircle, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -22,6 +22,8 @@ function StageRow({ stage }: { stage: TraceStage }) {
       <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400 shrink-0" />
     ) : stage.status === "error" ? (
       <AlertCircle className="w-3.5 h-3.5 text-destructive shrink-0" />
+    ) : stage.status === "not_run" ? (
+      <CircleSlash className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
     ) : (
       <Circle className="w-3.5 h-3.5 text-muted-foreground/40 shrink-0" />
     );
@@ -33,10 +35,15 @@ function StageRow({ stage }: { stage: TraceStage }) {
         <div className="flex items-center justify-between gap-2">
           <span
             className={`text-xs font-medium ${
-              stage.status === "pending" ? "text-muted-foreground" : "text-foreground"
+              stage.status === "pending" || stage.status === "not_run"
+                ? "text-muted-foreground"
+                : "text-foreground"
             }`}
           >
             {stage.label}
+            {stage.status === "not_run" && (
+              <span className="ml-1.5 font-normal text-[10px]">not run</span>
+            )}
           </span>
           {stage.durationMs != null && (
             <span className="text-[10px] font-mono text-muted-foreground shrink-0">
@@ -87,6 +94,8 @@ function StatusDots({ stages }: { stages: TraceStage[] }) {
               ? "bg-blue-400 animate-pulse"
               : s.status === "error"
               ? "bg-destructive"
+              : s.status === "not_run"
+              ? "border border-muted-foreground/50"
               : "bg-muted-foreground/30"
           }`}
         />

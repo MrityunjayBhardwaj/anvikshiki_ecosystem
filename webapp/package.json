@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test 'store/**/*.test.ts'"
   },
   "dependencies": {
     "@dagrejs/dagre": "^2.0.4",
