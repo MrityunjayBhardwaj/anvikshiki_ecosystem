@@ -10,7 +10,7 @@ was fixed:
    attack — the engine's most informative behaviour. Declining would refuse
    the queries it handles best. Decided, not inherited from a comment. The
    reverse holds too (#58): `X` against a base that concludes only `not_X` is
-   covered, exact matches only.
+   covered, by exact and synonym matches only (#308), never by token overlap.
 
 2. *Was reporting it as `"exact"` wrong?* Yes, regardless of (1). The strings
    differ, and they differ on the token that reverses the meaning, so the
@@ -427,15 +427,23 @@ def test_the_affirmative_of_a_concluded_negation_is_covered(negation_only):
 def test_the_affirmative_direction_is_exact_only(negation_only):
     """No fuzzy matching against negated names on an affirmative query.
 
-    Scored against `not_value_capture`, this query shares `not` and `value`
-    with `not_value_creation` — 0.5 Jaccard, above the 0.4 floor — so a
-    two-way fallback at the token layer would admit it on the strength of the
-    prefix it never wrote. Scored as written it shares one word in four.
+    Its contrary `not_value_capture` once scored 0.5 against
+    `not_value_creation`, above the 0.4 floor, because the shared `not`
+    counted as a word (#308). Scored on affirmative words it shares one in
+    three, so neither direction admits it; the query declines.
     """
-    assert negation_only._find_closest_predicate("not_value_capture")[1] >= 0.4
+    assert negation_only._find_closest_predicate("not_value_capture")[1] < 0.4
     result = negation_only.analyze(["value_capture"])
     assert result.decision == "DECLINE"
     assert result.matched_predicates == []
+
+    # The input that separates the rule from the floor: `value_creation_rate`
+    # shares two words of three with the concluded negation, so only the
+    # direction guard keeps it out.
+    assert negation_only._find_closest_predicate(
+        "not_value_creation_rate")[1] >= 0.4
+    result = negation_only.analyze(["value_creation_rate"])
+    assert result.decision == "DECLINE"
 
 
 def test_a_held_affirmative_still_beats_the_contrary(two_sided):
