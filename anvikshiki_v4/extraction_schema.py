@@ -490,6 +490,19 @@ class StageDOutput(BaseModel):
         default_factory=list,
         description="Vyaptis that decompose existing ones into sub-rules",
     )
+    unusable_name_count: int | None = Field(
+        default=None,
+        description=(
+            "Scope conditions and exclusions the model returned that could "
+            "not be made into a predicate (#331). Each refuses its rule, so "
+            "no rule claims a wider reach than the model stated. None on a "
+            "record written before this was counted."
+        ),
+    )
+    unusable_names: list[str] = Field(
+        default_factory=list,
+        description="Each refused name with its rule id, for the run report.",
+    )
 
 
 # ─── Stage E: Validation ──────────────────────────────────────
