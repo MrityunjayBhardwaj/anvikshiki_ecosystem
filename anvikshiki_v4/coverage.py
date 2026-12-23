@@ -284,8 +284,9 @@ class SemanticCoverageAnalyzer:
         concludes `not_value_creation` has reasoning machinery about value
         creation, and a fact `value_creation(acme)` rebuts that conclusion, so
         declining the query would refuse a case the engine handles. The
-        affirmative-to-negated direction is exact-only; see the comment in the
-        loop. The order matters twice over.
+        affirmative-to-negated direction takes exact and synonym matches only,
+        never token overlap; see the comment in the loop and `_lookup`. The
+        order matters twice over.
 
         *As-written first*, because the vocabulary can hold a negated predicate
         literally — `not_value_creation` is V11's consequent in the knowledge
@@ -310,10 +311,11 @@ class SemanticCoverageAnalyzer:
         for layer in ("exact", "synonym", "token"):
             # The contrary is tried at every layer for a negated query, and
             # at the exact layer only for an affirmative one. Fuzzy matching
-            # on `not_X` would count `not` itself as a shared word, so every
-            # negated name in the vocabulary would gain a token on any query —
-            # a widening nobody chose. An exact `not_X` is the deliberate
-            # inversion the policy is about; a near one is a collision.
+            # an affirmative query against `not_Y` would admit negated names
+            # the query never wrote — a collision, not the deliberate
+            # inversion the policy is about. A synonym's canonical name gets
+            # its contrary in `_lookup`, because the mapping is deliberate
+            # (#308).
             forms = [normalized]
             if negated or layer == "exact":
                 forms.append(contrary)
@@ -328,8 +330,16 @@ class SemanticCoverageAnalyzer:
         if layer == "exact":
             return name if name in self._vocab else ""
         if layer == "synonym":
+            # The canonical name, then its contrary: the same as-written-then-
+            # contrary lookup the exact layer makes, because a synonym is a
+            # deliberate mapping onto that name (#308).
             canonical = self._synonym_table.get(name)
-            return canonical if canonical and canonical in self._vocab else ""
+            if not canonical:
+                return ""
+            for target in (canonical, get_contrary(canonical)):
+                if target in self._vocab:
+                    return target
+            return ""
         closest, score = self._find_closest_predicate(name)
         return closest if closest and score >= TOKEN_OVERLAP_MIN else ""
 
@@ -361,8 +371,17 @@ class SemanticCoverageAnalyzer:
         0.5 against this layer's 0.4 threshold, so coverage would report a
         match on a predicate's own negation and route the query to a vyāpti
         asserting the opposite of what was asked.
+
+        Words are taken from the *affirmative* forms of both names, as
+        `nearest_known` does. The veto already refuses a pair that differs in
+        polarity, so the two always agree on it, and the prefix they share is
+        not a word they share: counted, it put `not_customer_value_generation`
+        at exactly the 0.4 floor against `not_value_creation` on two shared
+        words of five, one of them `not` (#308). Polarity is carried by the
+        names themselves and reported by `_match_type`.
         """
-        concept_tokens = set(concept.lower().replace("-", "_").split("_"))
+        concept_tokens = set(
+            affirmative(concept.lower().replace("-", "_")).split("_"))
         concept_tokens.discard("")
 
         if not concept_tokens:
@@ -375,7 +394,7 @@ class SemanticCoverageAnalyzer:
             if match_veto(concept, pred, knowledge_store=self.ks):
                 continue
 
-            pred_tokens = set(pred.lower().split("_"))
+            pred_tokens = set(affirmative(pred.lower()).split("_"))
             pred_tokens.discard("")
 
             if not pred_tokens:
