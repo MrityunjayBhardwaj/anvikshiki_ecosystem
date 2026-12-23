@@ -57,6 +57,8 @@ export function streamQuery(
   onEvent: (event: StageEvent) => void,
   onComplete: (result: EngineResult) => void,
   onError: (message: string) => void,
+  // A stage the engine finished, sent as it finishes, with how long it took.
+  onProgress?: (stage: string, durationMs: number) => void,
 ): () => void {
   const ctrl = new AbortController();
 
@@ -107,6 +109,8 @@ export function streamQuery(
                 onError(parsed.message ?? "Unknown error");
                 reader.cancel();
                 return;
+              } else if (eventName === "progress") {
+                onProgress?.(parsed.stage, parsed.duration_ms);
               } else if (eventName.startsWith("stage:")) {
                 onEvent({ type: eventName as StageEvent["type"], data: parsed });
               }

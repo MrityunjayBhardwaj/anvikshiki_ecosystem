@@ -44,14 +44,19 @@ export function QueryInput() {
     ];
     let stageIdx = 0;
 
+    // The engine says when each stage finishes, as it happens (#317), so the
+    // spinner moves on real boundaries and the times are the stages' own.
+    function onProgress(stage: string, durationMs: number) {
+      const idx = stageOrder.indexOf(stage);
+      if (idx < 0) return;
+      trace.markDone(stage, undefined, durationMs);
+      stageIdx = idx + 1;
+      if (stageIdx < stageOrder.length) trace.markRunning(stageOrder[stageIdx]);
+    }
+
+    // Each stage's data, sent once the engine has returned.
     function onEvent(event: StageEvent) {
-      if (stageIdx < stageOrder.length) {
-        trace.markDone(stageOrder[stageIdx], event.data);
-        stageIdx++;
-        if (stageIdx < stageOrder.length) {
-          trace.markRunning(stageOrder[stageIdx]);
-        }
-      }
+      trace.attachData(event.type, event.data);
     }
 
     function onComplete(result: EngineResult) {
@@ -79,7 +84,7 @@ export function QueryInput() {
     }
 
     trace.markRunning(stageOrder[0]);
-    abortRef.current = streamQuery(query, mode, onEvent, onComplete, onError);
+    abortRef.current = streamQuery(query, mode, onEvent, onComplete, onError, onProgress);
   }
 
   function handleStop() {

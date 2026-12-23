@@ -213,9 +213,11 @@ async def query(req: QueryRequest, request: Request) -> dict:
 @app.get("/api/query/stream")
 async def query_stream(query: str, mode: str = DEFAULT_MODE) -> StreamingResponse:
     """
-    SSE endpoint — emits stage events as the pipeline executes.
-    Events: stage:grounding, stage:coverage, stage:compilation,
-            stage:extension, stage:synthesis, complete, error
+    SSE endpoint.
+    Events: progress (one per stage, sent as the engine finishes it, with its
+            duration_ms), then stage:grounding, stage:coverage,
+            stage:compilation, stage:extension, stage:synthesis (each stage's
+            data, after the engine returns), then complete or error
     """
     log.debug("GET /api/query/stream  query=%r  mode=%r", query[:80], mode)
     try:
