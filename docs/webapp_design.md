@@ -1068,7 +1068,7 @@ async def stream_query(query: str, mode: str) -> AsyncIterable[ServerSentEvent]:
 from fastapi.sse import EventSourceResponse
 
 @app.get("/api/query/stream", response_class=EventSourceResponse)
-async def query_stream(query: str, mode: str = "partial"):
+async def query_stream(query: str, mode: str = DEFAULT_MODE):  # "full", backend/models.py
     return EventSourceResponse(stream_query(query, mode))
     # FastAPI automatically adds: Cache-Control: no-cache,
     # X-Accel-Buffering: no, keep-alive pings every 15s
