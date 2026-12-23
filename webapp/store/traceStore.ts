@@ -50,11 +50,20 @@ export const useTraceStore = create<TraceState>((set) => ({
     })),
   // A stage's data arrives after the engine returns, apart from when the
   // stage finished; it must not move the trace's place or erase a duration.
+  // Only a stage the engine reported finishing is done. The stream sends data
+  // for all five stages even when the engine stopped early (a clarification
+  // after grounding, a decline after coverage), so data alone means the stage
+  // never ran.
   attachData: (stageId, data) =>
     set((s) => ({
       stages: s.stages.map((st) =>
         st.id === stageId
-          ? { ...st, data, status: st.status === "error" ? "error" : "done" }
+          ? {
+              ...st,
+              data,
+              status:
+                st.status === "done" || st.status === "error" ? st.status : "not_run",
+            }
           : st
       ),
     })),

@@ -193,7 +193,7 @@ export interface StageEvent {
 export type TraceStage = {
   id: string;
   label: string;
-  status: "pending" | "running" | "done" | "error";
+  status: "pending" | "running" | "done" | "not_run" | "error";
   data?: Record<string, unknown>;
   durationMs?: number;
 };
