@@ -541,6 +541,14 @@ def verdict_notice(verdict: dict | None, model_text: str) -> str | None:
 
 # ── Engine ──
 
+def grounding_view(grounding) -> dict:
+    """What the grounding ensemble disagreed on, and any rollout whose subject
+    it renamed before voting (#321). On every answer, so a reader can see the
+    vote was not simply what the model wrote."""
+    return dict(disputed=list(grounding.disputed),
+                subjects_aligned=list(grounding.subjects_aligned))
+
+
 class AnvikshikiEngineV4(dspy.Module):
     """Complete v4 engine: argumentation over provenance semirings."""
 
@@ -747,7 +755,7 @@ class AnvikshikiEngineV4(dspy.Module):
                 grounding_confidence=grounding.confidence,
                 extension_size=0, derivation=dict(NO_FRAMEWORK),
                 coverage=None, augmentation=None,
-                contestation=None, **af_view(),
+                contestation=None, **af_view(), **grounding_view(grounding),
             )
 
         # STEP 2: Coverage analysis
@@ -798,7 +806,7 @@ class AnvikshikiEngineV4(dspy.Module):
                     extension_size=0, derivation=dict(NO_FRAMEWORK),
                     coverage=coverage.model_dump(),
                     augmentation=augmentation,
-                    contestation=None, **af_view(),
+                    contestation=None, **af_view(), **grounding_view(grounding),
                 )
 
         # STEP 4: Build argumentation framework with active KB
@@ -957,6 +965,7 @@ class AnvikshikiEngineV4(dspy.Module):
             coverage=coverage.model_dump(),
             augmentation=augmentation,
             **af_view(af, {c: i["status"] for c, i in results.items()}),
+            **grounding_view(grounding),
         )
 
 
