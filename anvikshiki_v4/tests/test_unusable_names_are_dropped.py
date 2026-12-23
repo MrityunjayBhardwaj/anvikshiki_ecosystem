@@ -151,7 +151,112 @@ def test_augmentation_refuses_a_rule_with_an_unusable_condition():
 def test_augmentation_refuses_a_rule_with_an_unusable_conclusion():
     rules, warnings = _augment("market_growth", "???")
     assert rules == []
+    assert any("unusable consequent" in w and "'???'" in w for w in warnings)
+
+
+def test_augmentation_says_no_consequent_when_none_was_given():
+    rules, warnings = _augment("market_growth", "  ")
+    assert rules == []
     assert any("no consequent" in w for w in warnings)
+
+
+# ── #312: augmentation uses the extraction stages' own name check ────────────
+
+def test_augmentation_refuses_a_digit_leading_condition_stage_a_refuses():
+    """Observed before the fix: `1st_mover, market_growth -> 2x_value` built a
+    rule with no warning, though Stage A drops both names."""
+    assert _normalize_predicate_name("1st_mover") == ""
+    rules, warnings = _augment("1st_mover, market_growth", "value_creation")
+    assert rules == []
+    assert any("unusable antecedent" in w and "'1st_mover'" in w for w in warnings)
+
+
+def test_augmentation_refuses_a_digit_leading_conclusion():
+    rules, warnings = _augment("market_growth", "2x_value")
+    assert rules == []
+    assert any("unusable consequent" in w and "'2x_value'" in w for w in warnings)
+
+
+# ── #312: Stages B and C count what they drop ────────────────────────────────
+
+def _stage_b(sub_predicates, parent):
+    ks = load_knowledge_store("anvikshiki_v4/data/business_expert.yaml")
+
+    def decomposer(**kwargs):
+        return SimpleNamespace(
+            sub_predicates=list(sub_predicates),
+            sub_descriptions=["d"] * len(sub_predicates),
+            parent_predicate=parent, relation_type="composes",
+        )
+
+    stage = StageBDecomposer(ks, ExtractionConfig())
+    stage.decomposer = decomposer
+    return stage(
+        stage_a=StageAOutput(),
+        guide_text={cid: "Guide text." for cid in ks.chapter_fingerprints},
+    )
+
+
+def test_stage_b_counts_each_unusable_sub_predicate_and_parent():
+    out = _stage_b(["part_a", "1st_part", "!!!"], parent="2x_parent")
+    per_rule = 3  # two sub-predicates and the parent, for every rule decomposed
+    assert out.unusable_name_count == per_rule * out.decomposition_count > 0
+    assert len(out.unusable_names) == out.unusable_name_count
+    joined = " ".join(out.unusable_names)
+    assert "sub-predicate: '1st_part'" in joined and "parent: '2x_parent'" in joined
+    assert "part_a" in out.nodes
+
+
+def test_stage_b_counts_zero_when_every_name_is_usable_and_none_names_no_parent():
+    """Naming no parent is what the fallback is for, so it is not a drop."""
+    out = _stage_b(["part_a"], parent="")
+    assert out.unusable_name_count == 0
+
+
+def _stage_c(names, mappings=(), canonical=()):
+    from anvikshiki_v4.extraction_schema import (
+        CandidatePredicate, StageBOutput,
+    )
+    from anvikshiki_v4.predicate_extraction import StageCCanonicalizer
+
+    stage = StageCCanonicalizer(
+        KnowledgeStore(domain_type=DomainType.CRAFT), ExtractionConfig())
+    stage.resolver = lambda **kw: SimpleNamespace(
+        canonical_names=list(canonical), synonym_mappings=list(mappings))
+    fields = CandidatePredicate.model_fields
+    cands = [CandidatePredicate.model_construct(
+        **{k: f.get_default(call_default_factory=True) for k, f in fields.items()
+           if not f.is_required()},
+        name=n, description="d") for n in names]
+    return stage(stage_a=StageAOutput.model_construct(candidates=cands),
+                 stage_b=StageBOutput())
+
+
+def test_stage_c_counts_unusable_candidates_mappings_and_canonical_names():
+    out = _stage_c(
+        ["cac_rising", "cac_rising_fast", "1st_mover"],
+        mappings=["cac_rising_fast -> cac_rising", "2x -> cac_rising", "no arrow"],
+        canonical=["cac_rising", "9lives"],
+    )
+    joined = " ".join(out.unusable_names)
+    assert out.unusable_name_count == 4 == len(out.unusable_names)
+    assert "candidate: '1st_mover'" in joined
+    assert "mapping: '2x -> cac_rising'" in joined
+    assert "mapping not 'old -> new': 'no arrow'" in joined
+    assert "canonical name: '9lives'" in joined
+    assert out.vocabulary == ["cac_rising"]
+
+
+def test_stage_c_counts_zero_when_every_name_is_usable():
+    out = _stage_c(["cac_rising", "cac_rising_fast"],
+                   mappings=["cac_rising_fast -> cac_rising"], canonical=["cac_rising"])
+    assert out.unusable_name_count == 0
+
+
+def test_old_stage_b_and_c_records_read_as_not_measured():
+    from anvikshiki_v4.extraction_schema import StageBOutput, StageCOutput
+    assert StageBOutput.model_validate({}).unusable_name_count is None
+    assert StageCOutput.model_validate({}).unusable_name_count is None
 
 
 def test_the_extraction_reward_does_not_count_an_empty_name_as_snake_case():

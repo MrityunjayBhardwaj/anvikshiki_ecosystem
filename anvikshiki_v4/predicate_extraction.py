@@ -711,6 +711,7 @@ class StageBDecomposer(dspy.Module):
     ) -> StageBOutput:
         nodes: dict[str, PredicateNode] = {}
         decomposition_count = 0
+        unusable: list[str] = []
 
         for vid, v in self.ks.vyaptis.items():
             chapter_id = self._find_chapter_for_vyapti(vid)
@@ -762,13 +763,20 @@ class StageBDecomposer(dspy.Module):
 
             parent = _normalize_predicate_name(parent_pred)
             if not parent:
+                # A parent the model named but that is unusable is a drop;
+                # naming none is the case the fallback exists for.
+                if parent_pred.strip():
+                    unusable.append(f"{vid} parent: {parent_pred!r}")
                 # Default to the first antecedent
                 parent = v.antecedents[0] if v.antecedents else v.consequent
 
             child_names = []
             for k, sp_name in enumerate(sub_preds):
                 norm = _normalize_predicate_name(sp_name)
-                if not norm or norm == parent:
+                if not norm:
+                    unusable.append(f"{vid} sub-predicate: {sp_name!r}")
+                    continue
+                if norm == parent:
                     continue
                 desc = sub_descs[k] if k < len(sub_descs) else ""
                 nodes[norm] = PredicateNode(
@@ -793,7 +801,9 @@ class StageBDecomposer(dspy.Module):
             else:
                 nodes[parent].children.extend(child_names)
 
-        return StageBOutput(nodes=nodes, decomposition_count=decomposition_count)
+        return StageBOutput(nodes=nodes, decomposition_count=decomposition_count,
+                            unusable_name_count=len(unusable),
+                            unusable_names=unusable)
 
     def _find_chapter_for_vyapti(self, vyapti_id: str) -> Optional[str]:
         """Look up which chapter introduces this vyapti."""
@@ -830,9 +840,12 @@ class StageCCanonicalizer(dspy.Module):
 
         # Deterministic pre-filtering
         cleaned: dict[str, str] = {}
+        unusable: list[str] = []
         for name, desc in all_candidates.items():
             norm = _normalize_predicate_name(name)
-            if norm and norm not in cleaned:
+            if not norm:
+                unusable.append(f"candidate: {name!r}")
+            elif norm not in cleaned:
                 cleaned[norm] = desc
 
         if len(cleaned) <= 1:
@@ -840,6 +853,8 @@ class StageCCanonicalizer(dspy.Module):
                 vocabulary=list(cleaned.keys()),
                 synonym_clusters=[],
                 removed_count=len(all_candidates) - len(cleaned),
+                unusable_name_count=len(unusable),
+                unusable_names=unusable,
             )
 
         # Group potential synonyms by shared tokens
@@ -874,12 +889,16 @@ class StageCCanonicalizer(dspy.Module):
                 # Parse mappings into SynonymCluster objects
                 rename_map: dict[str, str] = {}
                 for mapping in mappings:
-                    if " -> " in mapping:
-                        old, new = mapping.split(" -> ", 1)
-                        old = _normalize_predicate_name(old.strip())
-                        new = _normalize_predicate_name(new.strip())
-                        if old and new and old != new:
-                            rename_map[old] = new
+                    if " -> " not in mapping:
+                        unusable.append(f"mapping not 'old -> new': {mapping!r}")
+                        continue
+                    raw_old, raw_new = mapping.split(" -> ", 1)
+                    old = _normalize_predicate_name(raw_old.strip())
+                    new = _normalize_predicate_name(raw_new.strip())
+                    if not (old and new):
+                        unusable.append(f"mapping: {mapping!r}")
+                    elif old != new:
+                        rename_map[old] = new
 
                 # Build clusters
                 canonical_to_alts: dict[str, list[str]] = {}
@@ -900,7 +919,9 @@ class StageCCanonicalizer(dspy.Module):
                 # Add any canonical names not in cleaned
                 for c in canonical_names:
                     norm = _normalize_predicate_name(c)
-                    if norm and norm not in unique:
+                    if not norm:
+                        unusable.append(f"canonical name: {c!r}")
+                    elif norm not in unique:
                         unique.append(norm)
 
             except Exception:
@@ -912,6 +933,8 @@ class StageCCanonicalizer(dspy.Module):
             vocabulary=unique,
             synonym_clusters=synonym_clusters,
             removed_count=len(all_candidates) - len(unique),
+            unusable_name_count=len(unusable),
+            unusable_names=unusable,
         )
 
     @staticmethod

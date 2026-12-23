@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from .coverage import CoverageResult
 from .grounding import OntologySnippetBuilder
-from .predicate_extraction import _detect_cycles, _enforce_snake_case
+from .predicate_extraction import _detect_cycles, _normalize_predicate_name
 from .schema import (
     AugmentationMetadata,
     AugmentationOrigin,
@@ -336,7 +336,9 @@ class AugmentationPipeline(dspy.Module):
                 raw_antecedents = [
                     a.strip() for a in ant_str.split(",") if a.strip()
                 ]
-                antecedents = [_enforce_snake_case(a) for a in raw_antecedents]
+                # The extraction stages' own check (#312): converting alone
+                # let a name like `1st_mover` through, which Stage A refuses.
+                antecedents = [_normalize_predicate_name(a) for a in raw_antecedents]
                 if not all(antecedents):
                     # Dropping just the unusable condition would leave a
                     # rule that fires on less than the model stated (#302).
@@ -350,11 +352,15 @@ class AugmentationPipeline(dspy.Module):
                     warnings.append(f"Skipped '{name}': no antecedents")
                     continue
 
-                consequent = _enforce_snake_case(
-                    consequents[i] if i < len(consequents) else ""
-                )
-                if not consequent:
+                raw_consequent = (consequents[i] if i < len(consequents) else "").strip()
+                if not raw_consequent:
                     warnings.append(f"Skipped '{name}': no consequent")
+                    continue
+                consequent = _normalize_predicate_name(raw_consequent)
+                if not consequent:
+                    warnings.append(
+                        f"Skipped '{name}': unusable consequent {raw_consequent!r}"
+                    )
                     continue
 
                 # Parse causal status
