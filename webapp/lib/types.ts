@@ -167,6 +167,10 @@ export const EngineResultSchema = z.object({
   // Passed through as sent; nothing renders them yet.
   derivation: z.record(z.string(), z.unknown()).nullable().optional(),
   advisories: z.array(z.record(z.string(), z.unknown())).nullable().optional(),
+  // Grounding: findings the ensemble disagreed on, and rollouts whose
+  // subject was renamed to the majority's before the vote (#321).
+  disputed: z.array(z.string()).optional(),
+  subjects_aligned: z.array(z.string()).optional(),
 });
 
 // ── Inferred types ─────────────────────────────────────────────────────────

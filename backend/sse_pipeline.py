@@ -308,7 +308,11 @@ async def stream_query(query: str, mode: str) -> AsyncIterable[str]:
             log.debug("│  grounding_confidence : %.6f", conf)
             log.debug("│  mode                 : %s", mode)
             log.debug("└%s", "─" * 59)
-            grounding_data = {"confidence": conf, "mode": mode}
+            # What the ensemble disagreed on and any subject it renamed
+            # (#321), so the trace says when the vote was not what was written.
+            grounding_data = {"confidence": conf, "mode": mode,
+                              "disputed": result_dict.get("disputed"),
+                              "subjects_aligned": result_dict.get("subjects_aligned")}
             await queue.put(_sse("stage:grounding", grounding_data))
 
             # ── STAGE 2: Coverage ─────────────────────────────────────────────
