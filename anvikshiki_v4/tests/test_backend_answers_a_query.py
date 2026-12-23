@@ -168,6 +168,22 @@ def test_the_chosen_mode_reaches_the_engine(api, mode):
     assert engine.calls == [("q", GroundingMode(mode))] * 2
 
 
+def test_a_query_with_no_mode_gets_the_same_mode_on_both_endpoints(api):
+    """#318: the sync endpoint defaulted to `full` and the stream to `partial`,
+    so one question got 5 rollouts or 3 depending on the URL."""
+    import inspect
+    from anvikshiki_v4.grounding import GroundingPipeline
+
+    client, engine = api(_answered())
+    assert client.get("/api/query/stream", params={"query": "q"}).status_code == 200
+    assert client.post("/api/query", json={"query": "q"}).status_code == 200
+    (_, streamed), (_, synced) = engine.calls
+    assert streamed == synced
+    # ...and it is the engine's own default, for a caller with no backend.
+    engine_default = inspect.signature(GroundingPipeline.__init__).parameters["mode"].default
+    assert streamed == engine_default
+
+
 @pytest.mark.parametrize("path", ["stream", "sync"])
 def test_an_unknown_mode_is_refused_not_run_as_full(api, path):
     client, engine = api(_answered())

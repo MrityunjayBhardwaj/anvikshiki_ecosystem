@@ -6,12 +6,21 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from anvikshiki_v4 import GroundingMode
+
+# The grounding mode a query runs in when the request names none (#318). Both
+# query endpoints read it from here; they used to say `full` and `partial`, so
+# one question got 5 rollouts or 3 depending on the URL it was sent to. It is
+# the engine's own default, so a client calling the engine directly and one
+# calling either endpoint get the same grounding.
+DEFAULT_MODE = GroundingMode.FULL.value
+
 
 # ── Requests ────────────────────────────────────────────────────────────────
 
 class QueryRequest(BaseModel):
     query: str
-    mode: str = "full"  # minimal | partial | full
+    mode: str = DEFAULT_MODE  # minimal | partial | full
 
 
 class KBLoadRequest(BaseModel):

@@ -22,6 +22,7 @@ from fastapi import Request
 from fastapi.responses import StreamingResponse
 
 from .models import (
+    DEFAULT_MODE,
     HealthResponse,
     KBInfo,
     KBLoadRequest,
@@ -210,7 +211,7 @@ async def query(req: QueryRequest, request: Request) -> dict:
 
 
 @app.get("/api/query/stream")
-async def query_stream(query: str, mode: str = "partial") -> StreamingResponse:
+async def query_stream(query: str, mode: str = DEFAULT_MODE) -> StreamingResponse:
     """
     SSE endpoint — emits stage events as the pipeline executes.
     Events: stage:grounding, stage:coverage, stage:compilation,
