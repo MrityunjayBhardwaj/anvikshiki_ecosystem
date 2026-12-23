@@ -383,6 +383,20 @@ class StageBOutput(BaseModel):
 
     nodes: dict[str, PredicateNode] = Field(default_factory=dict)
     decomposition_count: int = 0
+    unusable_name_count: int | None = Field(
+        default=None,
+        description=(
+            "Names the model returned in this stage that could not be made "
+            "into a predicate and were dropped (#312), counted as Stage A "
+            "counts its own. None on a record written before this was "
+            "counted: a default of 0 would claim a clean measurement nobody "
+            "made."
+        ),
+    )
+    unusable_names: list[str] = Field(
+        default_factory=list,
+        description="Each dropped name with where it came from, for the run report.",
+    )
 
 
 # ─── Stage C: Canonicalization ─────────────────────────────────
@@ -402,6 +416,20 @@ class StageCOutput(BaseModel):
     vocabulary: list[str] = Field(default_factory=list)
     synonym_clusters: list[SynonymCluster] = Field(default_factory=list)
     removed_count: int = 0
+    unusable_name_count: int | None = Field(
+        default=None,
+        description=(
+            "Names the model returned in this stage that could not be made "
+            "into a predicate and were dropped (#312), counted as Stage A "
+            "counts its own. None on a record written before this was "
+            "counted: a default of 0 would claim a clean measurement nobody "
+            "made."
+        ),
+    )
+    unusable_names: list[str] = Field(
+        default_factory=list,
+        description="Each dropped name with where it came from, for the run report.",
+    )
 
 
 # ─── Stage D: Vyapti Construction ──────────────────────────────
