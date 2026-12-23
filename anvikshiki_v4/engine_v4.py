@@ -33,6 +33,7 @@ from .grounding import GroundingMode
 from .kb_augmentation import AugmentationPipeline, AugmentationResult
 from .t3a_retriever import T3aRetriever
 from .engine_params import SynthesisParams, DEFAULT_PARAMS
+from .stage_clock import stage_finished
 
 
 # ── DSPy Signatures ──
@@ -736,6 +737,7 @@ class AnvikshikiEngineV4(dspy.Module):
         # STEP 1: Ground query
         grounding = (self.grounding(query) if mode is None
                      else self.grounding(query, mode=mode))
+        stage_finished("grounding")
         if grounding.clarification_needed:
             return dspy.Prediction(
                 verdict=None,
@@ -759,6 +761,7 @@ class AnvikshikiEngineV4(dspy.Module):
                 matched_predicates=grounding.predicates,
                 decision="FULL",
             )
+        stage_finished("coverage")
 
         # STEP 3: Route based on coverage
         active_ks = self.ks
@@ -809,6 +812,8 @@ class AnvikshikiEngineV4(dspy.Module):
             if asks is None or _key(p) != _key(asks)
         ]
         af = compile_t2(active_ks, query_facts)
+        # Includes any augmentation above: it builds the KB compiled here.
+        stage_finished("compilation")
 
         # STEP 5: T3a retrieval (parallel with T2 — no dependency)
         retrieved_chunks: list[str] = []
@@ -873,6 +878,7 @@ class AnvikshikiEngineV4(dspy.Module):
             )
 
         violations = attack_violations(af, labels)
+        stage_finished("extension")
 
         # STEP 8: Synthesize
         #
@@ -932,6 +938,7 @@ class AnvikshikiEngineV4(dspy.Module):
                 response_text = f"{notice}\n\n{response_text}"
         if framework_derived_nothing:
             response_text = f"{NO_DERIVATION_NOTICE}\n\n{response_text}"
+        stage_finished("synthesis")
 
         return dspy.Prediction(
             verdict=verdict,

@@ -21,6 +21,7 @@ interface TraceState {
   markRunning: (stageId: string) => void;
   markDone: (stageId: string, data?: Record<string, unknown>, durationMs?: number) => void;
   markError: (stageId: string, msg: string) => void;
+  attachData: (stageId: string, data: Record<string, unknown>) => void;
   reset: () => void;
 }
 
@@ -38,13 +39,23 @@ export const useTraceStore = create<TraceState>((set) => ({
   markDone: (stageId, data, durationMs) =>
     set((s) => ({
       stages: s.stages.map((st) =>
-        st.id === stageId ? { ...st, status: "done", data, durationMs } : st
+        st.id === stageId ? { ...st, status: "done", data: data ?? st.data, durationMs } : st
       ),
     })),
   markError: (stageId, msg) =>
     set((s) => ({
       stages: s.stages.map((st) =>
         st.id === stageId ? { ...st, status: "error", data: { message: msg } } : st
+      ),
+    })),
+  // A stage's data arrives after the engine returns, apart from when the
+  // stage finished; it must not move the trace's place or erase a duration.
+  attachData: (stageId, data) =>
+    set((s) => ({
+      stages: s.stages.map((st) =>
+        st.id === stageId
+          ? { ...st, data, status: st.status === "error" ? "error" : "done" }
+          : st
       ),
     })),
   reset: () => set({ stages: freshStages(), open: false }),

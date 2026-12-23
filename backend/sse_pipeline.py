@@ -14,6 +14,7 @@ from . import engine_state as _es
 from .debug import DEBUG_MODE, get_logger
 from anvikshiki_v4 import GroundingMode
 from anvikshiki_v4.cancellation import QueryCancelled, cancellable
+from anvikshiki_v4.stage_clock import reporting
 
 log = get_logger("anvikshiki.sse_pipeline")
 
@@ -227,9 +228,11 @@ def _log_dspy_history(n: int = 20) -> None:
 
 async def stream_query(query: str, mode: str) -> AsyncIterable[str]:
     """
-    Runs the full engine pipeline in a thread, serializes the result, then
-    emits 5 stage SSE events + 'complete'. All events fire after the single
-    engine.forward_with_coverage() call returns.
+    Runs the full engine pipeline in a thread. While it runs, each stage the
+    engine finishes is sent at once as a `progress` event with how long that
+    stage took (#317). After it returns, the 5 stage events carry each stage's
+    data, then 'complete'. A stage the engine never reached (a clarification
+    stops after grounding) gets no `progress` event.
     """
     engine = _es.state.require()
     grounding_mode = mode_enum(mode)
@@ -245,13 +248,26 @@ async def stream_query(query: str, mode: str) -> AsyncIterable[str]:
     log.debug("  engine : %s", type(engine).__name__)
     log.debug("═" * 60)
 
+    loop = asyncio.get_running_loop()
+    last_boundary = [0.0]
+
+    def on_stage(name: str) -> None:
+        # Called in the engine's worker thread, so the event is handed to the
+        # loop rather than put on the queue from here.
+        now = time.perf_counter()
+        ms = round((now - last_boundary[0]) * 1000)
+        last_boundary[0] = now
+        loop.call_soon_threadsafe(queue.put_nowait, _sse(
+            "progress", {"stage": f"stage:{name}", "duration_ms": ms}))
+
     async def run() -> None:
         t_total = time.perf_counter()
         try:
             # ── 1. Engine call ────────────────────────────────────────────────
             log.debug("→ [ENGINE] forward_with_coverage() starting ...")
             t0 = time.perf_counter()
-            with cancellable(cancel):
+            last_boundary[0] = t0
+            with cancellable(cancel), reporting(on_stage):
                 full_result = await asyncio.to_thread(
                     engine.forward_with_coverage, query, mode=grounding_mode,
                 )
