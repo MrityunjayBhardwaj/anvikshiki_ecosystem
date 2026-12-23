@@ -98,6 +98,19 @@ def _normalize_predicate_name(name: str) -> str:
     return norm
 
 
+def _scope_names(raw) -> tuple[list[str], list[str]]:
+    """A model's scope list as predicate names, and the entries that cannot
+    be one. Blank entries are neither."""
+    names, bad = [], []
+    for entry in raw or []:
+        entry = str(entry).strip()
+        if not entry:
+            continue
+        name = _normalize_predicate_name(entry)
+        (names if name else bad).append(name or entry)
+    return names, bad
+
+
 def _split_into_sections(text: str, max_tokens: int = 512) -> list[str]:
     """Split markdown text into sections respecting ### boundaries."""
     sections = []
@@ -1023,6 +1036,7 @@ class StageDConstructor(dspy.Module):
     ) -> StageDOutput:
         new_vyaptis: list[ProposedVyapti] = []
         refinement_vyaptis: list[ProposedVyapti] = []
+        unusable: list[str] = []
         vocab_set = set(stage_c.vocabulary)
 
         # Provenance is computed per candidate in Stage A and was then thrown
@@ -1088,6 +1102,20 @@ class StageDConstructor(dspy.Module):
             except Exception:
                 continue
 
+            # Scope names are predicate names: the scope advisory matches them
+            # against established facts, and the grounder and coverage read
+            # them as vocabulary. As written, `Early Stage` could never be
+            # established (#331). An unusable one refuses the rule, since
+            # dropping a condition or an exclusion widens what it covers.
+            scope_conditions, bad_c = _scope_names(
+                getattr(result, "scope_conditions", None))
+            scope_exclusions, bad_e = _scope_names(
+                getattr(result, "scope_exclusions", None))
+            if bad_c or bad_e:
+                unusable.extend(f"{vid} scope condition: {b!r}" for b in bad_c)
+                unusable.extend(f"{vid} scope exclusion: {b!r}" for b in bad_e)
+                continue
+
             vyapti = ProposedVyapti(
                 id=vid,
                 name=getattr(result, "name", "") or f"Sub-rule of {node.parent}",
@@ -1095,8 +1123,8 @@ class StageDConstructor(dspy.Module):
                 causal_status=getattr(result, "causal_status", "empirical") or "empirical",
                 antecedents=[name],
                 consequent=node.parent,
-                scope_conditions=getattr(result, "scope_conditions", None) or [],
-                scope_exclusions=getattr(result, "scope_exclusions", None) or [],
+                scope_conditions=scope_conditions,
+                scope_exclusions=scope_exclusions,
                 confidence_existence=min(
                     getattr(result, "confidence_existence", 0.7) or 0.7, 0.85
                 ),
@@ -1197,6 +1225,8 @@ class StageDConstructor(dspy.Module):
         return StageDOutput(
             new_vyaptis=new_vyaptis[: self.config.max_new_vyaptis_per_chapter * 10],
             refinement_vyaptis=refinement_vyaptis,
+            unusable_name_count=len(unusable),
+            unusable_names=unusable,
         )
 
     def _get_chapter_for_predicate(self, node: PredicateNode) -> Optional[str]:
