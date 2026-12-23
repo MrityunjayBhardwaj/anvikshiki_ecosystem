@@ -250,15 +250,25 @@ async def stream_query(query: str, mode: str) -> AsyncIterable[str]:
 
     loop = asyncio.get_running_loop()
     last_boundary = [0.0]
+    # Progress events the engine has reported, and how many are on the queue.
+    reported: list[str] = []
+    sent = [0]
+
+    def send_reported() -> None:
+        # Runs on the loop only. Sends each reported stage once, in order.
+        while sent[0] < len(reported):
+            queue.put_nowait(reported[sent[0]])
+            sent[0] += 1
 
     def on_stage(name: str) -> None:
-        # Called in the engine's worker thread, so the event is handed to the
-        # loop rather than put on the queue from here.
+        # Called in the engine's worker thread, so the event is recorded here
+        # and put on the queue by the loop.
         now = time.perf_counter()
         ms = round((now - last_boundary[0]) * 1000)
         last_boundary[0] = now
-        loop.call_soon_threadsafe(queue.put_nowait, _sse(
+        reported.append(_sse(
             "progress", {"stage": f"stage:{name}", "duration_ms": ms}))
+        loop.call_soon_threadsafe(send_reported)
 
     async def run() -> None:
         t_total = time.perf_counter()
@@ -271,6 +281,10 @@ async def stream_query(query: str, mode: str) -> AsyncIterable[str]:
                 full_result = await asyncio.to_thread(
                     engine.forward_with_coverage, query, mode=grounding_mode,
                 )
+            # An engine that finishes before the loop is listening for it
+            # returns here without yielding, ahead of the handoffs it queued
+            # (#328). Send what it reported now, so progress precedes the data.
+            send_reported()
             t_engine = time.perf_counter() - t0
             log.debug("← [ENGINE] forward_with_coverage() done  [%.3fs]", t_engine)
 
@@ -461,9 +475,11 @@ async def stream_query(query: str, mode: str) -> AsyncIterable[str]:
             log.error("║  %s: %s", type(exc).__name__, exc)
             log.error("╚═══════════════════════════════════════════════════════╝")
             log.error("Full traceback:\n%s", traceback.format_exc())
+            send_reported()  # the stages that did finish, before the error
             await queue.put(_sse("error", {"message": client_message(exc),
                                            "type": type(exc).__name__}))
         finally:
+            send_reported()  # so none can arrive after the sentinel
             await queue.put(None)  # sentinel
 
     asyncio.create_task(run())
