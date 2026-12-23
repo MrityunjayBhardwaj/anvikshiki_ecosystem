@@ -452,6 +452,18 @@ class ProposedVyapti(BaseModel):
     epistemic_status: str = "hypothesis"  # Conservative default
     decay_risk: str = "moderate"
     sources: list[str] = Field(default_factory=list)
+    unknown_sources: list[str] | None = Field(
+        default=None,
+        description=(
+            "Source ids the model cited that the reference bank does not "
+            "hold (#298). They are kept out of `sources`, which becomes the "
+            "rule's provenance and is shown to readers as its citations, and "
+            "listed here for the reviewer instead. Otherwise a misspelled or "
+            "invented id would look exactly like a real citation. None means "
+            "never checked (proposals written before this field existed); an "
+            "empty list means checked and every id was held."
+        ),
+    )
     provenance: list[Provenance] = Field(default_factory=list)
     provenance_attached: bool = Field(
         default=False,
