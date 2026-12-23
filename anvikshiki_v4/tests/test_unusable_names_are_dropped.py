@@ -120,7 +120,7 @@ def test_stage_b_falls_back_to_the_rule_when_the_model_names_no_parent():
     assert parents and parents <= rule_names, parents - rule_names
 
 
-def _augment(antecedents, consequent):
+def _augment(antecedents, consequent, scope=""):
     ks = load_knowledge_store("anvikshiki_v4/data/business_expert.yaml")
     pipe = AugmentationPipeline(ks)
     generation = SimpleNamespace(
@@ -129,7 +129,7 @@ def _augment(antecedents, consequent):
         antecedents_list=[antecedents],
         consequents=[consequent],
         causal_statuses=["empirical"],
-        scope_conditions_list=[""],
+        scope_conditions_list=[scope],
         confidence_existences=[0.6],
         base_vyaptis_used=[""],
     )
@@ -175,6 +175,32 @@ def test_augmentation_refuses_a_digit_leading_conclusion():
     rules, warnings = _augment("market_growth", "2x_value")
     assert rules == []
     assert any("unusable consequent" in w and "'2x_value'" in w for w in warnings)
+
+
+# ── #324: scope conditions get the same check ────────────────────────────────
+
+def test_augmentation_stores_a_scope_condition_as_a_predicate_name():
+    """Observed before the fix: `Early Stage` was stored as written, a name no
+    established fact can ever carry."""
+    rules, warnings = _augment("market_growth", "value_destruction",
+                               scope="Early Stage, regulated_market")
+    assert [r.scope_conditions for r in rules] == [["early_stage", "regulated_market"]]
+    assert warnings == []
+
+
+def test_augmentation_refuses_a_rule_with_an_unusable_scope_condition():
+    """Observed before the fix: `1st_round` built a rule with no warning."""
+    rules, warnings = _augment("market_growth", "value_destruction",
+                               scope="early_stage, 1st_round")
+    assert rules == []
+    assert any("unusable scope condition" in w and "'1st_round'" in w
+               for w in warnings)
+
+
+def test_augmentation_still_builds_a_rule_with_no_scope_conditions():
+    rules, warnings = _augment("market_growth", "value_destruction", scope=" , ")
+    assert [r.scope_conditions for r in rules] == [[]]
+    assert warnings == []
 
 
 # ── #312: Stages B and C count what they drop ────────────────────────────────
