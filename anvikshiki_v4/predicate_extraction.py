@@ -98,6 +98,20 @@ def _normalize_predicate_name(name: str) -> str:
     return norm
 
 
+def _bank_sources(raw, bank) -> tuple[list[str], list[str]]:
+    """A model's cited source ids, split into those the reference bank holds
+    and those it does not (#298). Matched exactly after trimming: a near
+    miss is flagged, not repaired, because a guessed correction would be a
+    citation nobody made. Blank entries are neither, and repeats are dropped."""
+    known, unknown = [], []
+    for entry in raw or []:
+        entry = str(entry).strip()
+        if not entry or entry in known or entry in unknown:
+            continue
+        (known if entry in bank else unknown).append(entry)
+    return known, unknown
+
+
 def _scope_names(raw) -> tuple[list[str], list[str]]:
     """A model's scope list as predicate names, and the entries that cannot
     be one. Blank entries are neither."""
@@ -1116,6 +1130,12 @@ class StageDConstructor(dspy.Module):
                 unusable.extend(f"{vid} scope exclusion: {b!r}" for b in bad_e)
                 continue
 
+            # Cited ids become the rule's provenance and are displayed as its
+            # sources, so only ones the bank holds go there. The rest are kept
+            # for the reviewer rather than dropped silently (#298).
+            sources, unknown_sources = _bank_sources(
+                getattr(result, "sources", None), self.ks.reference_bank)
+
             vyapti = ProposedVyapti(
                 id=vid,
                 name=getattr(result, "name", "") or f"Sub-rule of {node.parent}",
@@ -1132,7 +1152,8 @@ class StageDConstructor(dspy.Module):
                     getattr(result, "confidence_formulation", 0.6) or 0.6, 0.85
                 ),
                 epistemic_status=getattr(result, "epistemic_status", "hypothesis") or "hypothesis",
-                sources=getattr(result, "sources", None) or [],
+                sources=sources,
+                unknown_sources=unknown_sources,
                 # Both ends of the relationship are predicates, and either may
                 # have been introduced by a candidate in this run. The
                 # consequent often was not — it can be an existing
@@ -1205,6 +1226,7 @@ class StageDConstructor(dspy.Module):
                     confidence_formulation=0.5,
                     epistemic_status="hypothesis",
                     sources=[],
+                    unknown_sources=[],  # nothing cited, so nothing unheld
                     # Exactly one candidate built this rule, and its statement
                     # is taken from that candidate's quote a few lines above —
                     # so the record saying where the quote came from has to

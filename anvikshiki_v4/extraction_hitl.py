@@ -65,6 +65,7 @@ def _vyapti_to_yaml_dict(v: ProposedVyapti) -> dict:
         "epistemic_status": v.epistemic_status,
         "decay_risk": v.decay_risk,
         "sources": v.sources,
+        "unknown_sources": v.unknown_sources,
         "parent_vyapti": v.parent_vyapti,
     }
 
@@ -93,6 +94,17 @@ def render_vyapti_diff(v: ProposedVyapti, index: int, total: int) -> str:
         f"formulation={v.confidence_formulation:.2f}"
     )
     lines.append(f"  Epistemic: {v.epistemic_status}")
+    # Said every time, so a card without the warning cannot be read as one
+    # that was checked when it was not (#298).
+    if v.unknown_sources is None:
+        lines.append("  Cited sources: NOT CHECKED against the reference bank")
+    elif v.unknown_sources:
+        lines.append(
+            f"  Cited sources NOT IN the reference bank (left out of sources): "
+            f"{', '.join(v.unknown_sources)}"
+        )
+    else:
+        lines.append("  Cited sources: all in the reference bank")
     lines.append("")
 
     return "\n".join(lines)
