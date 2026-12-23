@@ -370,11 +370,21 @@ class AugmentationPipeline(dspy.Module):
                 except ValueError:
                     causal_status = CausalStatus.EMPIRICAL
 
-                # Parse scope conditions
+                # Scope conditions are predicate names too: the scope advisory
+                # matches them against established facts, and the grounder and
+                # coverage read them as vocabulary. Stored as written, `Early
+                # Stage` could never be established (#324).
                 scope_str = scope_raw[i] if i < len(scope_raw) else ""
-                scope_conditions = [
-                    s.strip() for s in scope_str.split(",") if s.strip()
-                ]
+                raw_scope = [s.strip() for s in scope_str.split(",") if s.strip()]
+                scope_conditions = [_normalize_predicate_name(s) for s in raw_scope]
+                if not all(scope_conditions):
+                    # Dropping just the unusable one would widen the rule's
+                    # stated reach, the scope-side twin of an antecedent.
+                    bad = [s for s, n in zip(raw_scope, scope_conditions) if not n]
+                    warnings.append(
+                        f"Skipped '{name}': unusable scope condition(s) {bad}"
+                    )
+                    continue
 
                 # Clamped to [0,1] because that is `Confidence`'s own domain,
                 # not because a generated rule deserves a ceiling. Without
