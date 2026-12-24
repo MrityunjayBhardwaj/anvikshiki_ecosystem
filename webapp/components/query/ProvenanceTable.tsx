@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { BookOpen, Eye, Brain, MessageSquare, Ruler } from "lucide-react";
 import {
   Table,
@@ -107,15 +108,21 @@ export function ProvenanceTable() {
       </div>
 
       <ScrollArea className="h-[calc(100vh-12rem)]">
-        <Table>
+        {/*
+          The panel is a fixed 20rem, so the table is laid out fixed to it:
+          four columns, the conclusion taking what the others leave. The
+          pramāṇa is an icon beside the conclusion rather than a column of
+          its own, and what bounds the status gets a full-width line under
+          each row (#82) — as a sixth column it sat past the panel's edge,
+          where nothing could scroll it into view.
+        */}
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead className="text-[10px] w-16">ID</TableHead>
-              <TableHead className="text-[10px]">Conclusion</TableHead>
-              <TableHead className="text-[10px] w-10">Pramāṇa</TableHead>
-              <TableHead className="text-[10px] w-16">Label</TableHead>
-              <TableHead className="text-[10px] w-24">Status</TableHead>
-              <TableHead className="text-[10px] w-28">Bounded by</TableHead>
+              <TableHead className="text-[10px] w-11 px-1">ID</TableHead>
+              <TableHead className="text-[10px] px-1">Conclusion</TableHead>
+              <TableHead className="text-[10px] w-[76px] px-1">Label</TableHead>
+              <TableHead className="text-[10px] w-[76px] px-1">Status</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -132,22 +139,31 @@ export function ProvenanceTable() {
                 ? STATUS_COLOR[arg.epistemic_status]
                 : undefined;
 
+              const rowProps = {
+                className: `cursor-pointer transition-colors ${
+                  isSelected ? "bg-accent" : "hover:bg-muted/50"
+                }`,
+                onClick: () => setSelectedNode(isSelected ? null : arg.id),
+              };
+
               return (
-                <TableRow
-                  key={arg.id}
-                  className={`cursor-pointer transition-colors ${
-                    isSelected ? "bg-accent" : "hover:bg-muted/50"
-                  }`}
-                  onClick={() =>
-                    setSelectedNode(isSelected ? null : arg.id)
-                  }
-                >
-                  <TableCell className="font-mono text-[10px] text-muted-foreground">
+                <Fragment key={arg.id}>
+                <TableRow {...rowProps} className={`${rowProps.className} border-b-0`}>
+                  <TableCell className="font-mono text-[10px] text-muted-foreground px-1">
                     {arg.id.slice(0, 6)}
                   </TableCell>
-                  <TableCell className="text-xs max-w-[120px]">
+                  <TableCell className="text-xs px-1">
+                    <div className="flex items-center gap-1 min-w-0">
                     <Tooltip>
-                      <TooltipTrigger className="text-left truncate block max-w-[120px]">
+                      <TooltipTrigger className="shrink-0">
+                        <span style={{ color: PRAMANA_COLOR[pramana] }}>
+                          {PRAMANA_ICON[pramana]}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent className="text-xs">{pramana}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger className="text-left truncate block min-w-0">
                         {arg.conclusion}
                       </TooltipTrigger>
                       <TooltipContent className="max-w-xs text-xs">
@@ -164,32 +180,34 @@ export function ProvenanceTable() {
                         </p>
                       </TooltipContent>
                     </Tooltip>
+                    </div>
                   </TableCell>
-                  <TableCell>
-                    <Tooltip>
-                      <TooltipTrigger>
-                        <span style={{ color: PRAMANA_COLOR[pramana] }}>
-                          {PRAMANA_ICON[pramana]}
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent className="text-xs">{pramana}</TooltipContent>
-                    </Tooltip>
-                  </TableCell>
-                  <TableCell>
+                  <TableCell className="px-1">
                     <Badge
                       variant="outline"
-                      className="text-[10px] font-mono uppercase"
+                      className="text-[10px] font-mono uppercase px-1"
                       style={{ color: labelColor, borderColor: labelColor }}
                     >
                       {arg.label}
                     </Badge>
                   </TableCell>
-                  <TableCell>
-                    <div className="font-mono text-[10px] uppercase text-muted-foreground">
+                  <TableCell className="px-1">
+                    <div className="font-mono text-[10px] uppercase text-muted-foreground truncate">
                       {arg.epistemic_status ?? "—"}
                     </div>
                   </TableCell>
-                  <TableCell>
+                </TableRow>
+                <TableRow {...rowProps}>
+                  {/*
+                    The bound explains this argument's own status, which is
+                    not always the conclusion's shown above: a conclusion
+                    with two arguments takes the stronger, and the weaker
+                    one's bound is about the weaker. So the line names the
+                    status it explains.
+                  */}
+                  <TableCell colSpan={4} className="pt-0 pb-2 px-1 whitespace-normal">
+                    <div className="flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
+                    <span>why {arg.status}:</span>
                     {/*
                       Three states, not two. An empty list would say "nothing
                       constrains this"; null says the argument never recorded
@@ -264,8 +282,10 @@ export function ProvenanceTable() {
                         </TooltipContent>
                       </Tooltip>
                     )}
+                    </div>
                   </TableCell>
                 </TableRow>
+                </Fragment>
               );
             })}
           </TableBody>
