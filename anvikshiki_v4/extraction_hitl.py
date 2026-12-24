@@ -164,6 +164,10 @@ class HITLReviewer:
         self.stage_d = stage_d
         self.validation = validation
         self.review_items: list[ReviewItem] = []
+        # Approved proposals left out because their id was already taken,
+        # each with the rule that holds it (#340). Filled by apply_decisions.
+        self.refused_id_taken: list[str] = []
+        self._refused_items: set[int] = set()
 
         all_proposed = stage_d.new_vyaptis + stage_d.refinement_vyaptis
         for v in all_proposed:
@@ -185,6 +189,13 @@ class HITLReviewer:
 
         for i, item in enumerate(self.review_items, 1):
             _write(out, render_vyapti_diff(item.vyapti, i, total))
+            held = self.original_ks.vyaptis.get(item.vyapti.id)
+            if held is not None:
+                _write(out, (
+                    f"  WARNING: {item.vyapti.id} is already in the base as "
+                    f"'{held.name}'. Approving will be refused, not replace "
+                    f"it.\n"
+                ))
             _write(out, "  [a]ccept  [r]eject  [m]odify  [q]uit\n")
             _write(out, "  Decision: ")
 
@@ -233,8 +244,23 @@ class HITLReviewer:
     def apply_decisions(self) -> KnowledgeStore:
         """Build final KnowledgeStore from review decisions."""
         approved = self.original_ks.model_copy(deep=True)
+        self.refused_id_taken = []
+        self._refused_items = set()
 
-        for item in self.review_items:
+        for index, item in enumerate(self.review_items):
+            # An id already in the base, or approved earlier in this review,
+            # is refused rather than overwritten. Stage D numbers past the
+            # base's highest id, but a proposals file reviewed after the base
+            # grew collides, and assignment replaced a hand-authored rule
+            # with no word (#340). Renumbering would quietly break anything
+            # that names the proposal by its id, so this refuses and says so.
+            if (item.decision in (ReviewDecision.ACCEPT, ReviewDecision.MODIFY)
+                    and item.vyapti.id in approved.vyaptis):
+                held = approved.vyaptis[item.vyapti.id]
+                self.refused_id_taken.append(
+                    f"{item.vyapti.id} (already '{held.name}')")
+                self._refused_items.add(index)
+                continue
             if item.decision == ReviewDecision.ACCEPT:
                 vyapti = self._proposed_to_vyapti(item.vyapti)
                 if vyapti:
@@ -305,9 +331,15 @@ class HITLReviewer:
 
     def summary(self) -> dict[str, int]:
         """Return counts by decision type."""
-        counts = {"accepted": 0, "rejected": 0, "modified": 0, "pending": 0}
-        for item in self.review_items:
-            if item.decision == ReviewDecision.ACCEPT:
+        # A refused item is counted there and nowhere else, so the parts
+        # still sum to the number of proposals; the key is always present,
+        # so 0 reads as checked (#340).
+        counts = {"accepted": 0, "rejected": 0, "modified": 0, "pending": 0,
+                  "refused_id_taken": 0}
+        for index, item in enumerate(self.review_items):
+            if index in self._refused_items:
+                counts["refused_id_taken"] += 1
+            elif item.decision == ReviewDecision.ACCEPT:
                 counts["accepted"] += 1
             elif item.decision == ReviewDecision.REJECT:
                 counts["rejected"] += 1
@@ -437,6 +469,8 @@ def main() -> None:
     export_approved_yaml(approved, args.output)
     summary = reviewer.summary()
     print(f"\nDone: {summary}")
+    for refused in reviewer.refused_id_taken:
+        print(f"  Refused, id already in the base: {refused}")
 
 
 if __name__ == "__main__":
