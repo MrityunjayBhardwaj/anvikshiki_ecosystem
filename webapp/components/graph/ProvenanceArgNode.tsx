@@ -43,7 +43,11 @@ export const ProvenanceArgNode = memo(function ProvenanceArgNode({
       `}
       style={{
         borderColor,
-        borderWidth: selected ? 2 : 1.5,
+        // Longhands only: a shorthand beside one of its own longhands can
+        // drop the longhand when the shorthand changes on re-render (#343).
+        borderTopWidth: selected ? 2 : 1.5,
+        borderRightWidth: selected ? 2 : 1.5,
+        borderBottomWidth: selected ? 2 : 1.5,
         borderLeftWidth: 3,
       }}
     >

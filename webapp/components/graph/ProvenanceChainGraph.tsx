@@ -257,13 +257,17 @@ export function ProvenanceChainGraph() {
   }, [graph, setNodes, setEdges]);
 
   // ── Chain highlighting ──────────────────────────────────────────────────
+  // Read from the built graph, never from React Flow's `edges` state: the
+  // effect below writes that state, so a chain computed from it changed on
+  // every write and re-ran the effect until React stopped the page (#343).
+  const graphEdges = graph?.edges;
   const { chainNodeIds, chainEdgeIds } = useMemo(() => {
-    if (!selectedNodeId || edges.length === 0) {
+    if (!selectedNodeId || !graphEdges || graphEdges.length === 0) {
       return { chainNodeIds: null, chainEdgeIds: null };
     }
-    const chain = getChainIds(selectedNodeId, edges);
+    const chain = getChainIds(selectedNodeId, graphEdges);
     return { chainNodeIds: chain.nodeIds, chainEdgeIds: chain.edgeIds };
-  }, [selectedNodeId, edges]);
+  }, [selectedNodeId, graphEdges]);
 
   // Apply highlight classes
   useEffect(() => {
