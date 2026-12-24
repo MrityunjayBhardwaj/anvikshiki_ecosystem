@@ -1,4 +1,4 @@
-import { EngineResultSchema, type EngineResult, type KBInfo, type StageEvent } from "./types";
+import { EngineResultSchema, type EngineResult, type KBInfo, type StageEvent } from "./types.ts";
 
 const BASE = "";  // rewrites proxy /api and /kb to localhost:8000
 
@@ -44,7 +44,41 @@ export async function runQuery(query: string, mode = "full"): Promise<EngineResu
     throw new Error(err.detail ?? "Query failed");
   }
   const raw = await res.json();
-  return EngineResultSchema.parse(raw);
+  return parseResult(raw);
+}
+
+// ── Reading the engine's result ────────────────────────────────────────────
+// A result that does not match the schema is a contract break between the
+// backend and this page, and is reported as one, naming the paths that broke
+// (#35). Swallowing it made it look like a result that never arrived.
+
+export function parseResult(raw: unknown): EngineResult {
+  const parsed = EngineResultSchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  const paths = parsed.error.issues
+    .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+    .join("; ");
+  throw new Error(`The engine's result did not match the schema at ${paths}`);
+}
+
+// An error thrown by one of the page's handlers, carried past the stream's
+// catch so it is never reported to the user as the engine failing.
+class HandlerError extends Error {}
+
+function handler(call: () => void): void {
+  try {
+    call();
+  } catch (err) {
+    throw new HandlerError("handler threw", { cause: err });
+  }
+}
+
+function parseJSON(event: string, data: string): unknown {
+  try {
+    return JSON.parse(data);
+  } catch {
+    throw new Error(`The engine's "${event}" event was not valid JSON`);
+  }
 }
 
 // ── SSE streaming query ────────────────────────────────────────────────────
@@ -99,28 +133,40 @@ export function streamQuery(
           } else if (line.startsWith("data: ")) {
             dataLine = line.slice(6).trim();
           } else if (line === "" && eventName) {
+            // Reading the event can fail; the page's handlers are called
+            // outside this try, so an error they throw is theirs and is never
+            // reported as the engine's.
+            let parsed: { message?: string; stage?: string; duration_ms?: number };
+            let result: EngineResult | undefined;
             try {
-              const parsed = JSON.parse(dataLine);
-              if (eventName === "complete") {
-                onComplete(EngineResultSchema.parse(parsed));
-                reader.cancel();
-                return;
-              } else if (eventName === "error") {
-                onError(parsed.message ?? "Unknown error");
-                reader.cancel();
-                return;
-              } else if (eventName === "progress") {
-                onProgress?.(parsed.stage, parsed.duration_ms);
-              } else if (eventName.startsWith("stage:")) {
-                onEvent({ type: eventName as StageEvent["type"], data: parsed });
-              }
-            } catch { /* ignore parse errors */ }
+              parsed = parseJSON(eventName, dataLine) as typeof parsed;
+              if (eventName === "complete") result = parseResult(parsed);
+            } catch (err) {
+              reader.cancel();
+              onError((err as Error).message);
+              return;
+            }
+            if (result) {
+              reader.cancel();
+              handler(() => onComplete(result));
+              return;
+            } else if (eventName === "error") {
+              reader.cancel();
+              onError(parsed.message ?? "Unknown error");
+              return;
+            } else if (eventName === "progress") {
+              handler(() => onProgress?.(parsed.stage as string, parsed.duration_ms as number));
+            } else if (eventName.startsWith("stage:")) {
+              handler(() => onEvent({ type: eventName as StageEvent["type"], data: parsed }));
+            }
             eventName = "";
             dataLine = "";
           }
         }
       }
     } catch (err) {
+      // The page's own bug: let it surface as one, not as a failed query.
+      if (err instanceof HandlerError) throw err.cause;
       if ((err as Error).name !== "AbortError") {
         onError(String(err));
       }

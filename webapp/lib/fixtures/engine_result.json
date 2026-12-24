@@ -1,0 +1,329 @@
+{
+ "advisories": [
+  {
+   "hetvabhasa_id": "H01",
+   "kind": "fallacy_guarded",
+   "message": "GUARDED: H01 'The Revenue Vanity Trap' \u2014 the reasoning starts from organizational_growth(acme) but concludes not_value_creation(acme), against the fallacy.",
+   "subject": "organizational_growth(acme)",
+   "vyapti_id": null
+  }
+ ],
+ "arguments": {
+  "A0000": {
+   "citation_tier": null,
+   "conclusion": "organizational_growth(acme)",
+   "epistemic_status": "provisional",
+   "id": "A0000",
+   "label": "in",
+   "origin": null,
+   "premises": [
+    "organizational_growth(acme)"
+   ],
+   "rule_type": "defeasible",
+   "status": "provisional",
+   "status_bound_by": [
+    "asserted"
+   ],
+   "tag": {
+    "decay_factor": 1.0,
+    "derivation_depth": 0,
+    "pramana_type": "SABDA",
+    "source_ids": [],
+    "trust_score": 1.0
+   },
+   "vyapti_id": null
+  },
+  "A0001": {
+   "citation_tier": "curated",
+   "conclusion": "coordination_overhead(acme)",
+   "epistemic_status": "established",
+   "id": "A0001",
+   "label": "in",
+   "origin": "curated",
+   "premises": [
+    "organizational_growth(acme)"
+   ],
+   "rule_type": "defeasible",
+   "status": "established",
+   "status_bound_by": [
+    "authored",
+    "origin",
+    "citation"
+   ],
+   "tag": {
+    "decay_factor": 1.0,
+    "derivation_depth": 1,
+    "pramana_type": "ANUMANA",
+    "source_ids": [
+     "src_conway_1968",
+     "src_dunbar_2010",
+     "src_skelton_pais_2019"
+    ],
+    "trust_score": 0.6375
+   },
+   "vyapti_id": "V04"
+  },
+  "A0002": {
+   "citation_tier": "curated",
+   "conclusion": "distorted_market_signal(acme)",
+   "epistemic_status": "established",
+   "id": "A0002",
+   "label": "in",
+   "origin": "curated",
+   "premises": [
+    "organizational_growth(acme)"
+   ],
+   "rule_type": "defeasible",
+   "status": "established",
+   "status_bound_by": [
+    "authored",
+    "origin",
+    "citation"
+   ],
+   "tag": {
+    "decay_factor": 1.0,
+    "derivation_depth": 2,
+    "pramana_type": "ANUMANA",
+    "source_ids": [
+     "src_blank_2005",
+     "src_christensen_2016",
+     "src_conway_1968",
+     "src_dunbar_2010",
+     "src_skelton_pais_2019"
+    ],
+    "trust_score": 0.6375
+   },
+   "vyapti_id": "V05"
+  },
+  "A0003": {
+   "citation_tier": "curated",
+   "conclusion": "not_value_creation(acme)",
+   "epistemic_status": "hypothesis",
+   "id": "A0003",
+   "label": "in",
+   "origin": "curated",
+   "premises": [
+    "organizational_growth(acme)"
+   ],
+   "rule_type": "defeasible",
+   "status": "hypothesis",
+   "status_bound_by": [
+    "authored"
+   ],
+   "tag": {
+    "decay_factor": 1.0,
+    "derivation_depth": 2,
+    "pramana_type": "ANUMANA",
+    "source_ids": [
+     "src_conway_1968",
+     "src_dunbar_2010",
+     "src_skelton_pais_2019"
+    ],
+    "trust_score": 0.45499999999999996
+   },
+   "vyapti_id": "V11"
+  }
+ },
+ "attacks": [],
+ "augmentation": null,
+ "contestation": {
+  "mode": "vada",
+  "open_questions": [],
+  "suggested_evidence": []
+ },
+ "coverage": {
+  "coverage_ratio": 1.0,
+  "decision": "FULL",
+  "inert_predicates": [],
+  "match_details": {
+   "organizational_growth(acme)": "exact"
+  },
+  "matched_predicates": [
+   "organizational_growth(acme)"
+  ],
+  "relevant_vyaptis": [
+   "V04",
+   "V11"
+  ],
+  "unmatched_predicates": []
+ },
+ "derivation": {
+  "derived_conclusions": [
+   "coordination_overhead(acme)",
+   "distorted_market_signal(acme)",
+   "not_value_creation(acme)"
+  ],
+  "derived_count": 3,
+  "premise_count": 1,
+  "rule_backed": true
+ },
+ "disputed": [],
+ "extension_size": 4,
+ "grounding_confidence": 1.0,
+ "labels": {
+  "A0000": "in",
+  "A0001": "in",
+  "A0002": "in",
+  "A0003": "in"
+ },
+ "provenance": {
+  "coordination_overhead(acme)": {
+   "decay": 1.0,
+   "derivation_depth": 1,
+   "given": [
+    [
+     "organizational_growth(acme)"
+    ]
+   ],
+   "pramana": "ANUMANA",
+   "sources": [
+    "src_conway_1968",
+    "src_dunbar_2010",
+    "src_skelton_pais_2019"
+   ],
+   "trust": 0.6375
+  },
+  "distorted_market_signal(acme)": {
+   "decay": 1.0,
+   "derivation_depth": 2,
+   "given": [
+    [
+     "organizational_growth(acme)"
+    ]
+   ],
+   "pramana": "ANUMANA",
+   "sources": [
+    "src_blank_2005",
+    "src_christensen_2016",
+    "src_conway_1968",
+    "src_dunbar_2010",
+    "src_skelton_pais_2019"
+   ],
+   "trust": 0.6375
+  },
+  "not_value_creation(acme)": {
+   "decay": 1.0,
+   "derivation_depth": 2,
+   "given": [
+    [
+     "organizational_growth(acme)"
+    ]
+   ],
+   "pramana": "ANUMANA",
+   "sources": [
+    "src_conway_1968",
+    "src_dunbar_2010",
+    "src_skelton_pais_2019"
+   ],
+   "trust": 0.45499999999999996
+  },
+  "organizational_growth(acme)": {
+   "decay": 1.0,
+   "derivation_depth": 0,
+   "given": [
+    [
+     "organizational_growth(acme)"
+    ]
+   ],
+   "pramana": "SABDA",
+   "sources": [],
+   "trust": 1.0
+  }
+ },
+ "response": "Note: these conclusions hold only if what your question assumes is true; my knowledge base did not establish the assumption:\n- coordination_overhead(acme), if organizational_growth(acme)\n- not_value_creation(acme), if organizational_growth(acme)\n- distorted_market_signal(acme), if organizational_growth(acme)\n\nVerdict: No \u2014 not_value_creation(acme) is accepted (hypothesis), against value_creation(acme); this holds only if what your question assumes is true: organizational_growth(acme).\n\nIf we suppose that Acme is experiencing rapid organizational growth, several consequences follow. Under this supposition, it is established that such growth leads to increased coordination overhead and distorted market signals. Consequently, it is hypothesized that this rapid expansion in headcount does not actually result in value creation.",
+ "sources": [
+  "src_blank_2005",
+  "src_christensen_2016",
+  "src_conway_1968",
+  "src_dunbar_2010",
+  "src_skelton_pais_2019"
+ ],
+ "subjects_aligned": [],
+ "uncertainty": {
+  "coordination_overhead(acme)": {
+   "aleatoric": {
+    "contested": false,
+    "explanation": "'coordination_overhead(acme)': no surviving argument contradicts it",
+    "undecided": false
+   },
+   "conclusion": "coordination_overhead(acme)",
+   "epistemic": {
+    "explanation": "'coordination_overhead(acme)': every argument reaching it survives, and none passed through a weaker link than an established one",
+    "status": "established"
+   },
+   "inference": {
+    "decay_factor": 1.0,
+    "derivation_depth": 1,
+    "explanation": "'coordination_overhead(acme)': grounding=1.00, freshness=1.00, chain_depth=1",
+    "grounding_confidence": 1.0
+   }
+  },
+  "distorted_market_signal(acme)": {
+   "aleatoric": {
+    "contested": false,
+    "explanation": "'distorted_market_signal(acme)': no surviving argument contradicts it",
+    "undecided": false
+   },
+   "conclusion": "distorted_market_signal(acme)",
+   "epistemic": {
+    "explanation": "'distorted_market_signal(acme)': every argument reaching it survives, and none passed through a weaker link than an established one",
+    "status": "established"
+   },
+   "inference": {
+    "decay_factor": 1.0,
+    "derivation_depth": 2,
+    "explanation": "'distorted_market_signal(acme)': grounding=1.00, freshness=1.00, chain_depth=2",
+    "grounding_confidence": 1.0
+   }
+  },
+  "not_value_creation(acme)": {
+   "aleatoric": {
+    "contested": false,
+    "explanation": "'not_value_creation(acme)': no surviving argument contradicts it",
+    "undecided": false
+   },
+   "conclusion": "not_value_creation(acme)",
+   "epistemic": {
+    "explanation": "'not_value_creation(acme)': supported, but the derivation passes through a rule no stronger than a working hypothesis",
+    "status": "hypothesis"
+   },
+   "inference": {
+    "decay_factor": 1.0,
+    "derivation_depth": 2,
+    "explanation": "'not_value_creation(acme)': grounding=1.00, freshness=1.00, chain_depth=2",
+    "grounding_confidence": 1.0
+   }
+  },
+  "organizational_growth(acme)": {
+   "aleatoric": {
+    "contested": false,
+    "explanation": "'organizational_growth(acme)': no surviving argument contradicts it",
+    "undecided": false
+   },
+   "conclusion": "organizational_growth(acme)",
+   "epistemic": {
+    "explanation": "'organizational_growth(acme)': supported only through rules that are provisional \u2014 proposed, and not validated",
+    "status": "provisional"
+   },
+   "inference": {
+    "decay_factor": 1.0,
+    "derivation_depth": 0,
+    "explanation": "'organizational_growth(acme)': grounding=1.00, freshness=1.00, chain_depth=0",
+    "grounding_confidence": 1.0
+   }
+  }
+ },
+ "verdict": {
+  "answer": "no",
+  "asks": "value_creation(acme)",
+  "by": "not_value_creation(acme)",
+  "given": [
+   [
+    "organizational_growth(acme)"
+   ]
+  ],
+  "reason": "contrary_accepted",
+  "status": "hypothesis"
+ },
+ "violations": []
+}
