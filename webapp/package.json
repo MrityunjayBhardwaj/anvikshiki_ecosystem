@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test 'store/**/*.test.ts'"
+    "test": "node --test 'store/**/*.test.ts' 'lib/**/*.test.ts'"
   },
   "dependencies": {
     "@dagrejs/dagre": "^2.0.4",
