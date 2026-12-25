@@ -5,6 +5,8 @@ from anvikshiki_v4.schema_v4 import (
     Argument, Attack, Label, ProvenanceTag, PramanaType, EpistemicStatus
 )
 from anvikshiki_v4.argumentation import ArgumentationFramework
+from anvikshiki_v4.schema import EpistemicStatus as KBEpistemicStatus
+from anvikshiki_v4.tests.kb_builders import knowledge_store, vyapti
 from anvikshiki_v4.contestation import ContestationManager
 from anvikshiki_v4.t2_compiler_v4 import _get_contrary, _are_contrary
 from anvikshiki_v4.uncertainty import compute_uncertainty_v4
@@ -289,31 +291,8 @@ class TestCycleDetectionInForwardChaining:
     def test_same_rule_same_subargs_not_duplicated(self):
         """Calling _derive_rule_arguments twice doesn't create duplicates."""
         from anvikshiki_v4.t2_compiler_v4 import _derive_rule_arguments
-        from unittest.mock import MagicMock
-        from anvikshiki_v4.schema import (
-            KnowledgeStore, Vyapti,
-            CausalStatus, EpistemicStatus as KBEpistemicStatus,
-        )
-
         # Minimal KB with one vyapti: p → q
-        v = MagicMock(spec=Vyapti)
-        v.antecedents = ["p"]
-        v.consequent = "q"
-        v.scope_exclusions = []
-        v.causal_status = CausalStatus.EMPIRICAL
-        v.epistemic_status = KBEpistemicStatus.ESTABLISHED
-        v.confidence = MagicMock()
-        v.confidence.formulation = 0.9
-        v.confidence.existence = 0.9
-        v.last_verified = None
-        v.sources = []
-        # None is what a curated rule carries. A spec'd mock only answers for
-        # attributes set by hand, so the compiler reading a real field of
-        # Vyapti raises here rather than getting its default (#47).
-        v.augmentation_metadata = None
-
-        ks = MagicMock(spec=KnowledgeStore)
-        ks.vyaptis = {"V1": v}
+        ks = knowledge_store(vyapti("V1", ["p"], "q"))
 
         af = ArgumentationFramework()
         af.add_argument(_make_arg("A0", "p"))
@@ -332,32 +311,12 @@ class TestCycleDetectionInForwardChaining:
         from anvikshiki_v4.t2_compiler_v4 import (
             _derive_rule_arguments, _derive_attacks
         )
-        from unittest.mock import MagicMock
-        from anvikshiki_v4.schema import (
-            KnowledgeStore, Vyapti, CausalStatus,
-            EpistemicStatus as KBEpistemicStatus,
+        ks = knowledge_store(
+            vyapti("V1", ["p"], "q",
+                   epistemic_status=KBEpistemicStatus.WORKING_HYPOTHESIS),
+            vyapti("V2", ["q"], "p",
+                   epistemic_status=KBEpistemicStatus.WORKING_HYPOTHESIS),
         )
-
-        def make_vyapti(ant, cons):
-            v = MagicMock(spec=Vyapti)
-            v.antecedents = [ant]
-            v.consequent = cons
-            v.scope_exclusions = []
-            v.causal_status = CausalStatus.EMPIRICAL
-            v.epistemic_status = KBEpistemicStatus.WORKING_HYPOTHESIS
-            v.confidence = MagicMock()
-            v.confidence.formulation = 0.8
-            v.confidence.existence = 0.8
-            v.last_verified = None
-            v.sources = []
-            v.augmentation_metadata = None    # curated — see #47
-            return v
-
-        ks = MagicMock(spec=KnowledgeStore)
-        ks.vyaptis = {
-            "V1": make_vyapti("p", "q"),
-            "V2": make_vyapti("q", "p"),
-        }
 
         af = ArgumentationFramework()
         af.add_argument(_make_arg("A0", "p"))

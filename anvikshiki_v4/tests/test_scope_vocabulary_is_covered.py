@@ -39,6 +39,7 @@ from anvikshiki_v4.schema import (
     Vyapti,
 )
 from anvikshiki_v4.t2_compiler_v4 import load_knowledge_store
+from anvikshiki_v4.tests.kb_builders import vyapti as _vyapti
 
 BASES = {
     "business": "anvikshiki_v4/data/business_expert.yaml",
@@ -50,17 +51,6 @@ BASES = {
 # #118 were: a check whose reference set is baked into its own name stops
 # being re-read when the set grows.
 EVERY_BASE = pytest.mark.parametrize("base", sorted(BASES))
-
-
-def _vyapti(vid, antecedents, consequent, **kw):
-    return Vyapti(
-        id=vid, name=vid, statement=f"{antecedents} implies {consequent}",
-        causal_status=CausalStatus.EMPIRICAL,
-        confidence=Confidence(existence=0.9, formulation=0.9,
-                              evidence="theoretical"),
-        epistemic_status=EpistemicStatus.ESTABLISHED,
-        antecedents=antecedents, consequent=consequent, **kw
-    )
 
 
 @pytest.fixture

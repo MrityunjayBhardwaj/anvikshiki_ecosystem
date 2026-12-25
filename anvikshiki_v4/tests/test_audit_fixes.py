@@ -13,6 +13,7 @@ from anvikshiki_v4.schema_v4 import (
     Argument, Attack, ProvenanceTag, PramanaType, EpistemicStatus
 )
 from anvikshiki_v4.argumentation import ArgumentationFramework
+from anvikshiki_v4.tests.kb_builders import knowledge_store, vyapti
 from anvikshiki_v4.t2_compiler_v4 import (
     _predicate_name, _are_contrary,
     compile_t2, precompile_kb, _derive_rule_arguments,
@@ -85,30 +86,7 @@ class TestAllArgumentsConstruction:
 
     def test_two_subargs_both_used(self):
         """Two sub-args for same antecedent → both produce arguments."""
-        from unittest.mock import MagicMock
-        from anvikshiki_v4.schema import (
-            KnowledgeStore, Vyapti, CausalStatus,
-            EpistemicStatus as KBEpistemicStatus,
-        )
-
-        v = MagicMock(spec=Vyapti)
-        v.antecedents = ["p"]
-        v.consequent = "q"
-        v.scope_exclusions = []
-        v.causal_status = CausalStatus.EMPIRICAL
-        v.epistemic_status = KBEpistemicStatus.ESTABLISHED
-        v.confidence = MagicMock()
-        v.confidence.formulation = 0.9
-        v.confidence.existence = 0.9
-        v.last_verified = None
-        v.sources = []
-        # None is what a curated rule carries. A spec'd mock only answers for
-        # attributes set by hand, so the compiler reading a real field of
-        # Vyapti raises here rather than getting its default (#47).
-        v.augmentation_metadata = None
-
-        ks = MagicMock(spec=KnowledgeStore)
-        ks.vyaptis = {"V1": v}
+        ks = knowledge_store(vyapti("V1", ["p"], "q"))
 
         af = ArgumentationFramework()
         af.add_argument(_make_arg("A0", "p"))
@@ -148,25 +126,17 @@ class TestDomainContrariness:
         assert _are_contrary("not_p", "p")
 
     def test_domain_pair_detected(self):
-        from unittest.mock import MagicMock
-        from anvikshiki_v4.schema import KnowledgeStore
-        ks = MagicMock(spec=KnowledgeStore)
-        ks.contrariness_pairs = [["value_creation", "value_destruction"]]
+        ks = knowledge_store(
+            contrariness_pairs=[["value_creation", "value_destruction"]])
         assert _are_contrary("value_creation", "value_destruction", ks)
         assert _are_contrary("value_destruction", "value_creation", ks)
 
     def test_domain_pair_with_entities(self):
-        from unittest.mock import MagicMock
-        from anvikshiki_v4.schema import KnowledgeStore
-        ks = MagicMock(spec=KnowledgeStore)
-        ks.contrariness_pairs = [["growth", "decline"]]
+        ks = knowledge_store(contrariness_pairs=[["growth", "decline"]])
         assert _are_contrary("growth(acme)", "decline(acme)", ks)
 
     def test_no_false_positive(self):
-        from unittest.mock import MagicMock
-        from anvikshiki_v4.schema import KnowledgeStore
-        ks = MagicMock(spec=KnowledgeStore)
-        ks.contrariness_pairs = [["growth", "decline"]]
+        ks = knowledge_store(contrariness_pairs=[["growth", "decline"]])
         assert not _are_contrary("growth", "stagnation", ks)
 
 
