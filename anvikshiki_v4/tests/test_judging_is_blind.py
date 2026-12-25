@@ -35,12 +35,15 @@ from anvikshiki_v4.instrument_validation import (
     MatcherDecision,
     MatcherParams,
     SheetProvenance,
+    file_sha256,
+    gold_sha256,
     read_decision_sheet,
     write_decision_sheet,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import judge_decision_sheet as judge  # noqa: E402
+from anvikshiki_v4.extraction_gold import load_gold  # noqa: E402
 
 REAL_SHEET = Path("traces/instrument_validation/decision_sheet_ch02.yaml")
 
@@ -85,9 +88,30 @@ def _rows() -> list[MatcherDecision]:
     return matched + near
 
 
+def _traced_sheet(path: Path) -> Path:
+    """A sheet whose recorded sources are the ones on disk.
+
+    The scripts check the gold set and the extraction a sheet records before
+    they do anything (#71, #72). The extraction here is a file of its own
+    beside the sheet, passed with --extraction, so these tests never depend
+    on whatever traces/ happens to hold.
+    """
+    extraction = path.parent / "stage_a.json"
+    extraction.write_text("{}")
+    gold = load_gold()
+    return write_decision_sheet(_rows(), path, _provenance(
+        extraction_sha256=file_sha256(extraction),
+        gold_sha256=gold_sha256(gold.names, gold.descriptions),
+    ))
+
+
+def _extraction(sheet_path) -> str:
+    return str(Path(sheet_path).parent / "stage_a.json")
+
+
 @pytest.fixture
 def sheet_path(tmp_path):
-    return write_decision_sheet(_rows(), tmp_path / "sheet.yaml", _provenance())
+    return _traced_sheet(tmp_path / "sheet.yaml")
 
 
 # ── the fields ───────────────────────────────────────────────
@@ -155,7 +179,8 @@ def _run(sheet_path, answers, monkeypatch, seed=0, extra=()):
     monkeypatch.setattr("builtins.input", lambda _prompt: next(supplied))
     monkeypatch.setattr(
         sys, "argv",
-        ["judge", "--sheet", str(sheet_path), "--seed", str(seed), *extra],
+        ["judge", "--sheet", str(sheet_path), "--extraction", _extraction(sheet_path),
+         "--seed", str(seed), *extra],
     )
     return judge.main()
 
@@ -203,7 +228,8 @@ class TestJudgingEndToEnd:
 
         monkeypatch.setattr("builtins.input", _input)
         monkeypatch.setattr(
-            sys, "argv", ["judge", "--sheet", str(sheet_path), "--seed", "0"]
+            sys, "argv", ["judge", "--sheet", str(sheet_path),
+                          "--extraction", _extraction(sheet_path), "--seed", "0"]
         )
         assert judge.main() == 0
         assert sum(
@@ -315,10 +341,10 @@ def test_the_shipped_sheet_has_the_shape_these_laws_assume():
 
 def test_the_script_runs_as_a_script(tmp_path):
     """Imported and executed are different things, and this is executed."""
-    path = write_decision_sheet(_rows(), tmp_path / "s.yaml", _provenance())
+    path = _traced_sheet(tmp_path / "s.yaml")
     result = subprocess.run(
         [sys.executable, "scripts/judge_decision_sheet.py",
-         "--sheet", str(path), "--all"],
+         "--sheet", str(path), "--extraction", _extraction(path), "--all"],
         input="q\n", capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
@@ -339,7 +365,8 @@ class TestTheReportReadsTheSheetItWasGiven:
 
     def _report(self, sheet):
         return subprocess.run(
-            [sys.executable, "scripts/report_agreement.py", "--sheet", str(sheet)],
+            [sys.executable, "scripts/report_agreement.py", "--sheet", str(sheet),
+             "--extraction", _extraction(sheet)],
             capture_output=True, text=True,
         )
 

@@ -51,10 +51,13 @@ from anvikshiki_v4.instrument_validation import (  # noqa: E402
     UNJUDGED,
     MatcherDecision,
     read_decision_sheet,
+    source_mismatches,
     write_decision_sheet,
 )
+from anvikshiki_v4.extraction_gold import load_gold  # noqa: E402
 
 DEFAULT_SHEET = "traces/instrument_validation/decision_sheet_ch02.yaml"
+DEFAULT_EXTRACTION = "traces/instrument_validation/stage_a_ch02.json"
 
 BOLD, DIM, RESET = "\033[1m", "\033[2m", "\033[0m"
 
@@ -132,6 +135,10 @@ def main() -> int:
         help="presentation-order seed; recorded so the order is reproducible",
     )
     parser.add_argument(
+        "--extraction", default=DEFAULT_EXTRACTION,
+        help="the Stage A output the sheet was built from",
+    )
+    parser.add_argument(
         "--all", action="store_true",
         help="revisit rows already judged (default: only unjudged ones)",
     )
@@ -151,6 +158,27 @@ def main() -> int:
             f"{path} records no provenance, so nothing can say how it was "
             "built. Rebuild it with scripts/run_instrument_validation.py "
             "before judging.",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Checked before the first question, not after the last. report_agreement.py
+    # refuses a sheet whose gold set or extraction has moved, so judgments
+    # entered against one could never be reported — an hour of work found out
+    # only when it is too late to rebuild the sheet for free.
+    gold = load_gold()
+    problems = source_mismatches(
+        sheet.provenance, gold.names, gold.descriptions, args.extraction,
+    )
+    if problems:
+        print(f"{path}: the sheet's sources could not be confirmed:", file=sys.stderr)
+        for problem in problems:
+            print(f"  - {problem}", file=sys.stderr)
+        print(
+            "report_agreement.py will refuse this sheet, so nothing judged here "
+            "could be reported. Rebuild it first with\n"
+            f"  python scripts/run_instrument_validation.py --from-cache "
+            f"--match-on {sheet.provenance.matcher.match_on}",
             file=sys.stderr,
         )
         return 1
