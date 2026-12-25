@@ -19,7 +19,6 @@ different match mode, say — without paying for extraction twice.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import subprocess
@@ -42,6 +41,8 @@ from anvikshiki_v4.instrument_validation import (
     MatcherParams,
     SheetProvenance,
     build_decision_sheet,
+    file_sha256,
+    gold_sha256,
     write_decision_sheet,
 )
 from anvikshiki_v4.predicate_extraction import StageAExtractor
@@ -61,10 +62,6 @@ MODEL_ID = "openai/zai-org/GLM-5"
 BASE_URL = "https://api.deepinfra.com/v1/openai"
 
 MODEL_UNKNOWN = "unknown — cached extraction predates the run-metadata sidecar"
-
-
-def sha256_of(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def current_git_commit() -> str:
@@ -172,9 +169,10 @@ def main() -> int:
     provenance = SheetProvenance(
         matcher=params,                       # the same object the matcher ran on
         extraction_model=model,
-        extraction_sha256=sha256_of(STAGE_A_CACHE),
+        extraction_sha256=file_sha256(STAGE_A_CACHE),
         chapter_id=out.chapter_id,
         gold_count=len(gold.names),
+        gold_sha256=gold_sha256(gold.names, gold.descriptions),
         candidate_count=len(out.candidates),
         matched_rows=matched,
         near_miss_rows=near,

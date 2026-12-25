@@ -25,11 +25,16 @@ from anvikshiki_v4.instrument_validation import (
     agreement,
     read_decision_sheet,
     replay_mode,
+    source_mismatches,
 )
 
 DEFAULT_SHEET = (
     REPO_ROOT / "traces" / "instrument_validation" / "decision_sheet_ch02.yaml"
 )
+# Where run_instrument_validation.py writes the Stage A output the sheet's
+# candidates came from. traces/ is gitignored, so a re-run overwrites it with
+# no backup — which is why the report checks it rather than trusting it.
+DEFAULT_EXTRACTION = REPO_ROOT / "traces" / "instrument_validation" / "stage_a_ch02.json"
 KAPPA_KILL = 0.6   # registered in discussions/instrument-validation-preregistration.md
 
 
@@ -46,7 +51,12 @@ def main() -> int:
     # one instrument have to mean the same thing by it.
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sheet", type=Path, default=DEFAULT_SHEET)
-    sheet = parser.parse_args().sheet
+    parser.add_argument(
+        "--extraction", type=Path, default=DEFAULT_EXTRACTION,
+        help="the Stage A output the sheet was built from",
+    )
+    args = parser.parse_args()
+    sheet = args.sheet
 
     if not sheet.exists():
         raise SystemExit(
@@ -85,10 +95,32 @@ def main() -> int:
     _line("near misses per gold", p.matcher.near_misses_per_gold)
     _line("extraction model", p.extraction_model)
     _line("candidates / gold", f"{p.candidate_count} / {p.gold_count}")
+    _line("extraction sha256", p.extraction_sha256[:12] + "…")
+    _line("gold sha256", (p.gold_sha256[:12] + "…") if p.gold_sha256 else "not recorded")
     _line("matched / near miss", f"{p.matched_rows} / {p.near_miss_rows}")
     _line("code version", p.git_commit)
     _line("built at", p.built_at)
     print()
+
+    # The sheet records what it was built from; this is where that record is
+    # read. Judgments are stored per (gold, candidate) row, and replaying scores
+    # those rows against the gold on disk — so a sheet whose sources have moved
+    # would report figures for a pairing that no longer exists anywhere.
+    problems = source_mismatches(
+        p, gold.names, gold.descriptions, args.extraction,
+    )
+    if problems:
+        print("The sheet's sources could not be confirmed:")
+        for problem in problems:
+            print(f"  - {problem}")
+        print()
+        print("No figure is reported from a sheet that cannot be matched to the")
+        print("gold set and extraction it was built from. If nothing has been")
+        print("judged yet, rebuild it with")
+        print(f"  python scripts/run_instrument_validation.py --from-cache "
+              f"--match-on {p.matcher.match_on}")
+        return 1
+    print("sources: gold set and extraction both match what the sheet recorded\n")
 
     reports = {}
     for mode in ("name", "description", "either"):

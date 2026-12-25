@@ -41,6 +41,8 @@ dependency gets bought that was never needed:
 
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -307,6 +309,16 @@ class SheetProvenance(BaseModel):
     )
     chapter_id: str
     gold_count: int
+    gold_sha256: Optional[str] = Field(
+        default=None,
+        description=(
+            "SHA-256 of the gold set's names and descriptions (gold_sha256()). "
+            "The gold decides which rows exist as directly as the candidates "
+            "do, and a count cannot tell 'the same 14' from 'a different 14'. "
+            "None only on sheets built before it was recorded: those cannot "
+            "be checked, and the report says so rather than assuming a match."
+        ),
+    )
     candidate_count: int
     matched_rows: int
     near_miss_rows: int
@@ -328,6 +340,73 @@ class SheetProvenance(BaseModel):
     built_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"),
     )
+
+
+def file_sha256(path: str | Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def gold_sha256(names, descriptions: dict[str, str]) -> str:
+    """The identity of a gold set, as far as building a sheet is concerned.
+
+    Names and descriptions are what pairing reads: names choose the matched
+    rows, descriptions score them under `description` and `either`. Sorted by
+    name so that file order, which pairing does not read, cannot change it.
+    """
+    canonical = json.dumps(
+        [[n, descriptions.get(n, "")] for n in sorted(names)],
+        ensure_ascii=False, separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def source_mismatches(
+    provenance: "SheetProvenance",
+    gold_names,
+    gold_descriptions: dict[str, str],
+    extraction_path: str | Path,
+) -> list[str]:
+    """Every way the sheet's recorded sources fail to match what is on disk.
+
+    Empty means both were checked and both match. Each failure is its own
+    sentence, and "could not check" is never folded into "matches": a sheet
+    whose sources cannot be confirmed is reported as exactly that.
+    """
+    problems = []
+
+    if provenance.gold_sha256 is None:
+        problems.append(
+            "The sheet records no gold-set hash (built before it was recorded), "
+            "so nothing can confirm it was built against the gold set on disk."
+        )
+    else:
+        now = gold_sha256(gold_names, gold_descriptions)
+        if now != provenance.gold_sha256:
+            problems.append(
+                f"The gold set has changed since the sheet was built: the sheet "
+                f"records {provenance.gold_sha256[:12]}…, the gold set on disk "
+                f"hashes to {now[:12]}…. Replaying scores the sheet's pairs "
+                f"against descriptions that did not choose them."
+            )
+
+    extraction_path = Path(extraction_path)
+    if not extraction_path.exists():
+        problems.append(
+            f"No extraction at {extraction_path}, so nothing can confirm the "
+            f"sheet's candidates still exist. The sheet describes the extraction "
+            f"{provenance.extraction_sha256[:12]}…."
+        )
+    else:
+        now = file_sha256(extraction_path)
+        if now != provenance.extraction_sha256:
+            problems.append(
+                f"The extraction at {extraction_path} has changed since the sheet "
+                f"was built: the sheet describes {provenance.extraction_sha256[:12]}…, "
+                f"the file on disk is {now[:12]}…. Its candidates are not the "
+                f"ones the sheet's rows were judged against."
+            )
+
+    return problems
 
 
 class DecisionSheet(BaseModel):
