@@ -14,6 +14,7 @@ Properties:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Callable, Iterable, Optional
@@ -25,6 +26,10 @@ from .predicate_contrariness import (
     normalize_negation,
     polarity_opposed,
 )
+
+# One name, one parenthesised entity, nothing after: the shape
+# `predicate_entity` reads an entity out of. Neither part may hold a paren.
+_PREDICATE_SHAPE = re.compile(r"([^()]*)\(([^()]*)\)")
 
 
 # ─── Heyting Lattice ─────────────────────────────────────────
@@ -405,14 +410,37 @@ class DatalogEngine:
             known_preds.add(p)
 
         for pred_str in predicates:
-            if "(" not in pred_str or ")" not in pred_str:
+            # The shape the rest of the engine reads (`predicate_entity`): one
+            # name, one parenthesised entity, nothing after. Anything else is a
+            # parse failure and is said to be one (#60) — these messages are
+            # what the grounding repair prompt asks a model to fix.
+            shape = _PREDICATE_SHAPE.fullmatch(pred_str.strip())
+            if shape is None:
                 errors.append(
                     f"Malformed: '{pred_str}' — expected format: predicate(entity)"
                 )
                 continue
+            literal, entity = shape.group(1).strip(), shape.group(2).strip()
+            if not entity:
+                # Read downstream as the entity '', which no other fact or
+                # rule shares: accepted, it could never bind to anything.
+                errors.append(
+                    f"Malformed: '{pred_str}' — no entity between the"
+                    f" parentheses; expected format: predicate(entity)"
+                )
+                continue
 
-            literal = pred_str.split("(")[0].strip()
             written = normalize_negation(literal)
+            if not affirmative(written):
+                # `not_`, `not_not_` or nothing at all: not a vocabulary miss,
+                # and quoting the reduced name would quote ''.
+                why = "only the prefix 'not_'" if literal else "no name"
+                errors.append(
+                    f"Malformed: '{pred_str}' — {why} before the entity;"
+                    f" expected format: predicate(entity)"
+                )
+                continue
+
             forms = [written, get_contrary(written)]
 
             if not any(form in known_preds for form in forms):
