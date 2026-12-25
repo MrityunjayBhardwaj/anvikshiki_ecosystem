@@ -75,6 +75,10 @@ The sweep, where "cost" is real citations discarded for being short:
 | 80 | 10 / 24 | 9 / 10 (90%) | 14 / 24 (58.3%) |
 | 120 | 17 / 24 | 16 / 17 (94%) | 7 / 24 (29.2%) |
 
+"Verbatim" in this table is the span gate's strict check. The one quote
+below 80 it misses is the `markup` quote, which the verdict table rightly
+does not count as invented. The script's current sweep splits it out (#77).
+
 Three things follow, and only the first is good news for the incumbent.
 
 **24 is defensible.** It fires exactly once, on `LTV : CAC ≥ 3:1` — a bare
@@ -153,7 +157,12 @@ section failed, so nothing scripting it can read "wrote the report" as
   threshold sweep's "of those, verbatim in source" column uses the strict
   check, which counts that same quote as not found — so at T=80 the sweep
   reads `9 / 10` where the table implies `10 / 10`. One artifact, two answers,
-  and the sweep is the more conservative of them. Filed separately.
+  and the sweep is the more conservative of them. Filed separately, as #77,
+  and resolved there: the sweep keeps the strict check, because it is the one
+  the span gate applies, and the gate refuses a formatting-only quote whatever
+  the threshold. The script now names that check in its header and gives
+  formatting-only quotes a column of their own, so at T=80 the row reads
+  9 verbatim + 1 formatting only + 0 absent + 0 empty = 10 below T.
 - **`traces/` is gitignored**, so the Stage A output behind these numbers has no
   git backup. The run is cheap to repeat (7 calls) but will not reproduce
   byte-for-byte.

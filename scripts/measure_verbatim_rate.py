@@ -172,6 +172,61 @@ def analyse(out: StageAOutput, sections: list[str]) -> dict:
     return {"rows": rows}
 
 
+FORMATTING_ONLY = {"punctuation", "markup", "punctuation and markup"}
+
+
+def threshold_sweep(rows: list[dict]) -> list[str]:
+    """The table #18 is meant to choose a threshold from.
+
+    "Verbatim" here means what the span gate checks: the quote occurs in the
+    section exactly, whitespace aside (`quote_appears_in`). That is the
+    question a threshold's cost turns on — a quote the gate would refuse
+    anyway is not lost to the threshold. The verdict table above uses a
+    gentler reading for a different question, whether anything was invented,
+    and counts formatting-only misses as not invented. Both are right, and the
+    page used to give the two answers without saying they differed (#77). So
+    the formatting-only quotes get a column of their own here, and the parts
+    of "below T" add up to it.
+    """
+    n = len(rows)
+    out = ["## Threshold sweep — what #18 would drop\n"]
+    out.append(
+        "For each candidate threshold T, the quotes shorter than T, split by "
+        "what the span gate would have done with them had T allowed them "
+        "through. **verbatim** is the gate's own check: the quote occurs in "
+        "the section exactly, whitespace aside. That column is the cost of the "
+        "threshold, real citations discarded for being short. **formatting "
+        "only** quotes have the words in the source but differ in punctuation "
+        "or markdown emphasis: the verdict table counts them as not invented, "
+        "and the gate refuses them whatever T is, so they are not a cost of "
+        "the threshold. The four parts of each row add up to its \"below T\".\n"
+    )
+    out.append("| T | below T | verbatim (gate accepts) | formatting only (gate refuses) "
+               "| absent | empty | at or above T **and** verbatim |")
+    out.append("|---|---|---|---|---|---|---|")
+    for t in SWEEP:
+        below = [r for r in rows if r["length"] < t]
+        found = [r for r in below if r["found"]]
+        rest = [r for r in below if not r["found"]]
+        formatting = [r for r in rest if r["verdict"] in FORMATTING_ONLY]
+        empty = [r for r in rest if r["verdict"] == "empty"]
+        absent = [r for r in rest if r not in formatting and r not in empty]
+        usable = [r for r in rows if r["length"] >= t and r["found"]]
+        mark = " ←incumbent" if t == MIN_DISCRIMINATING_LENGTH else ""
+        # With nothing below T the parts have no denominator; "below T" already
+        # says 0 / n, so the parts say "—" rather than repeat it four times.
+        parts = (
+            [pct(len(p), len(below)) for p in (found, formatting, absent, empty)]
+            if below else ["—"] * 4
+        )
+        out.append(
+            f"| {t}{mark} | {pct(len(below), n)} | " + " | ".join(parts)
+            + f" | {pct(len(usable), n)} |"
+        )
+    out.append("")
+    return out
+
+
 def report(out: StageAOutput, rows: list[dict], sections: list[str],
            model: str, max_tokens: int) -> str:
     L: list[str] = []
@@ -324,21 +379,7 @@ def report(out: StageAOutput, rows: list[dict], sections: list[str],
         w(f"| mean | {statistics.fmean(lengths):.1f} |")
         w("")
 
-    w("## Threshold sweep — what #18 would drop\n")
-    w("For each candidate threshold T: how many quotes fall below it, and how "
-      "many of *those* were genuinely present in the source. The second column "
-      "is the cost of the threshold — real citations discarded for being "
-      "short.\n")
-    w("| T | below T | of those, verbatim in source | at or above T **and** verbatim |")
-    w("|---|---|---|---|")
-    for t in SWEEP:
-        below = [r for r in rows if r["length"] < t]
-        below_found = [r for r in below if r["found"]]
-        usable = [r for r in rows if r["length"] >= t and r["found"]]
-        mark = " ←incumbent" if t == MIN_DISCRIMINATING_LENGTH else ""
-        w(f"| {t}{mark} | {pct(len(below), n)} | {pct(len(below_found), len(below))} "
-          f"| {pct(len(usable), n)} |")
-    w("")
+    L.extend(threshold_sweep(rows))
 
     w("## Negative control — the bibliography\n")
     w("The pre-registration names a stretch of bibliography as the negative "
