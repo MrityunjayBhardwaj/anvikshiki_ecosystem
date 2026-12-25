@@ -72,6 +72,13 @@ Two things this amendment deliberately does **not** do. It does not claim `eithe
 
 The degeneracy is filed as a bug in its own right; if it is fixed, `name` becomes able to build a usable sample and this amendment stops applying to future sheets.
 
+**Update, 2026-12-25: fixed in #73.** Near misses tied on the mode's own score are now ordered by the signal the mode does not use: descriptions under `name`, names under `description`. `either` has no second key, because its score already uses both. Each row records that value as `tie_break_score`. The verdict and `score` do not change, only which tied pairs are offered. Re-run from the cached ch02 extraction on 2026-12-25 with `scripts/run_instrument_validation.py --from-cache`:
+
+- **`name`:** the same 33 near-miss rows, 21 of them still scoring 0.0 on names. Every one of those 21 now carries a description overlap above zero, and the builder prints `0 of 11 golds offered near misses chosen by spelling`. For the six golds that had shared nothing with any candidate's name, the three candidates offered are now the same three, in the same order, that `either` offers.
+- **`either`:** all 38 rows are identical to before.
+
+The sheet built under `either` for this step is therefore unaffected, and it remains the registered sample: nothing here re-opens which mode builds it.
+
 ### Kill criterion for the instrument
 
 κ below **0.6** means matcher and human do not agree well enough for the matcher's verdicts to stand in for judgment, and **no extraction number is reported from it**. That would be a repeat of the previous verdict, and it would be reported as the finding rather than worked around.

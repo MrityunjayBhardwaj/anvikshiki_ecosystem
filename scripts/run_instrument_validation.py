@@ -42,6 +42,7 @@ from anvikshiki_v4.instrument_validation import (
     SheetProvenance,
     build_decision_sheet,
     file_sha256,
+    golds_offered_by_spelling,
     gold_sha256,
     write_decision_sheet,
 )
@@ -185,6 +186,11 @@ def main() -> int:
     print(f"  {matched:>3} matched pairs   (precision claims)")
     print(f"  {near:>3} near misses     (recall claims)")
     print(f"  {matched + near:>3} rows to judge")
+    by_spelling = golds_offered_by_spelling(sheet)
+    golds_with_near = len({d.gold for d in sheet if d.kind == "near_miss"})
+    print(f"  {len(by_spelling):>3} of {golds_with_near} golds offered near misses "
+          f"chosen by spelling (nothing shared on name or description)"
+          + (f": {', '.join(by_spelling)}" if by_spelling else ""))
     print("\nrecorded in the sheet, not only here:")
     for field, value in provenance.model_dump().items():
         print(f"  {field:<20}{value}")
