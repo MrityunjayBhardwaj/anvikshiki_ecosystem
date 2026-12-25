@@ -37,6 +37,7 @@ from anvikshiki_v4.schema import (
     Vyapti,
 )
 from anvikshiki_v4.t2_compiler_v4 import compile_t2, load_knowledge_store
+from anvikshiki_v4.tests.kb_builders import vyapti as _vyapti
 
 BUSINESS = "anvikshiki_v4/data/business_expert.yaml"
 GROWTH = ("organizational_growth(business)",)
@@ -168,17 +169,6 @@ def test_a_defeated_present_predicate_does_not_fire_it(business):
     af, labels = _af(business, "organizational_growth(business)",
                      "not_organizational_growth(business)")
     assert declared_fallacy_advisories(business, af, labels) == []
-
-
-def _vyapti(vid, antecedents, consequent):
-    return Vyapti(
-        id=vid, name=vid, statement=f"{antecedents} implies {consequent}",
-        causal_status=CausalStatus.EMPIRICAL,
-        confidence=Confidence(existence=0.9, formulation=0.9,
-                              evidence="theoretical"),
-        epistemic_status=EpistemicStatus.ESTABLISHED,
-        antecedents=antecedents, consequent=consequent,
-    )
 
 
 def _fallacy(hid, present, absent=(), rebutted_by=()):

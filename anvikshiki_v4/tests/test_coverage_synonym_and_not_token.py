@@ -13,17 +13,7 @@ from anvikshiki_v4.schema import (
     KnowledgeStore,
     Vyapti,
 )
-
-
-def _vyapti(vid, antecedents, consequent):
-    return Vyapti(
-        id=vid, name=vid, statement=f"{antecedents} implies {consequent}",
-        causal_status=CausalStatus.EMPIRICAL,
-        confidence=Confidence(existence=0.9, formulation=0.9,
-                              evidence="theoretical"),
-        epistemic_status=EpistemicStatus.ESTABLISHED,
-        antecedents=antecedents, consequent=consequent,
-    )
+from anvikshiki_v4.tests.kb_builders import vyapti as _vyapti
 
 
 def _analyzer(consequent, synonyms=None):

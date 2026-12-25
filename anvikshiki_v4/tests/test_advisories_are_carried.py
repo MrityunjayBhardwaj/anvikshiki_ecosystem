@@ -53,21 +53,11 @@ from anvikshiki_v4.schema import (
     Vyapti,
 )
 from anvikshiki_v4.t2_compiler_v4 import compile_t2, load_knowledge_store
+from anvikshiki_v4.tests.kb_builders import vyapti as _vyapti
 
 BOTH_PATHS = pytest.mark.parametrize(
     "path", ["forward", "forward_with_coverage"]
 )
-
-
-def _vyapti(vid, antecedents, consequent, **kw):
-    return Vyapti(
-        id=vid, name=vid, statement=f"{antecedents} implies {consequent}",
-        causal_status=CausalStatus.EMPIRICAL,
-        confidence=Confidence(existence=0.9, formulation=0.9,
-                              evidence="theoretical"),
-        epistemic_status=EpistemicStatus.ESTABLISHED,
-        antecedents=antecedents, consequent=consequent, **kw
-    )
 
 
 @pytest.fixture
