@@ -87,6 +87,16 @@ class MatcherDecision(BaseModel):
     candidate_description: str = ""
     matcher_says_match: bool
     score: float = 0.0
+    tie_break_score: Optional[float] = Field(
+        default=None,
+        description=(
+            "On a near miss: similarity under the signal the match mode does "
+            "NOT use (descriptions under 'name', names under 'description'), "
+            "used only to order candidates tied on `score`. It never changes "
+            "the verdict. None under 'either', whose `score` already uses "
+            "both, and on matched rows, which are not ranked."
+        ),
+    )
     veto_reason: str = ""
     kind: str = Field(
         default="matched",
@@ -229,6 +239,17 @@ def build_decision_sheet(
         # sheet could not be regenerated to match the judgments stored against
         # it. Scoring once and carrying the score also guarantees the number
         # written is the number ranked on.
+        #
+        # A total order is not yet a NEAREST order. Under 'name' a gold that
+        # shares no token with any candidate ties every candidate at 0.0, and
+        # the name tie-break then chose the alphabetically first three for
+        # every such gold — on ch02, six of eleven golds were offered the
+        # same three pairs, selected by spelling. Those are exactly the golds
+        # whose true match, if any, has a different name (high_retention_rate
+        # vs customers_stay_subscribed), so the recall half could never show
+        # the evidence it exists to look for. The signal the mode does not use
+        # breaks ties ahead of the name; it orders rows, it never decides one.
+        tie_signal = _TIE_BREAK_SIGNAL[match_on]
         ranked = sorted(
             (
                 (
@@ -236,13 +257,17 @@ def build_decision_sheet(
                         gold, cand, gold_descriptions.get(gold, ""),
                         candidate_descriptions.get(cand, ""), match_on,
                     ),
+                    None if tie_signal is None else _similarity(
+                        gold, cand, gold_descriptions.get(gold, ""),
+                        candidate_descriptions.get(cand, ""), tie_signal,
+                    ),
                     cand,
                 )
                 for cand in candidate_names
             ),
-            key=lambda scored: (-scored[0], scored[1]),
+            key=lambda scored: (-scored[0], -(scored[1] or 0.0), scored[2]),
         )
-        for score, cand in ranked[:near_misses_per_gold]:
+        for score, tie_score, cand in ranked[:near_misses_per_gold]:
             decisions.append(MatcherDecision(
                 gold=gold,
                 candidate=cand,
@@ -250,6 +275,9 @@ def build_decision_sheet(
                 candidate_description=candidate_descriptions.get(cand, ""),
                 matcher_says_match=False,
                 score=round(score, 4),
+                tie_break_score=(
+                    None if tie_score is None else round(tie_score, 4)
+                ),
                 veto_reason=(
                     match_veto(cand, gold)
                     or text_veto(
@@ -262,6 +290,33 @@ def build_decision_sheet(
             ))
 
     return decisions
+
+
+def golds_offered_by_spelling(decisions: list[MatcherDecision]) -> list[str]:
+    """Golds whose near misses all share nothing with them on either signal.
+
+    For these, every candidate tied on both keys, so the three offered were
+    chosen by name order alone — the rows exist but say nothing about recall.
+    Reported on every build, zero included, so a sheet that quietly reverts
+    to spelling cannot pass for one that ranks by nearness.
+    """
+    by_gold: dict[str, list[MatcherDecision]] = {}
+    for d in decisions:
+        if d.kind == "near_miss":
+            by_gold.setdefault(d.gold, []).append(d)
+    return sorted(
+        gold for gold, rows in by_gold.items()
+        if all(r.score == 0.0 and not r.tie_break_score for r in rows)
+    )
+
+
+# Which signal orders near misses tied on the mode's own score. A KeyError on
+# an unknown mode is deliberate: a new mode must say what breaks its ties.
+_TIE_BREAK_SIGNAL: dict[str, Optional[str]] = {
+    "name": "description",
+    "description": "name",
+    "either": None,
+}
 
 
 def _similarity(
@@ -439,7 +494,8 @@ def write_decision_sheet(
             "For each decision below, set `human:` to 'match' if the two "
             "predicates mean the same thing and 'no_match' if they do not. "
             "Judge the pair by reading the descriptions. Ignore "
-            "`matcher_says_match`, `score` and `kind`: those are what is being "
+            "`matcher_says_match`, `score`, `tie_break_score`, `veto_reason` "
+            "and `kind`: those are what is being "
             "measured, and a judgment copied back from them measures nothing. "
             "Leave `human:` empty for anything you are unsure about; unjudged "
             "rows are reported as unjudged and never counted either way. "
