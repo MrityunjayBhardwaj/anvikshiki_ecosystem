@@ -17,6 +17,7 @@ from anvikshiki_v4.schema import (
     Confidence,
     DomainType,
     EpistemicStatus,
+    Hetvabhasa,
     KnowledgeStore,
     Vyapti,
 )
@@ -43,6 +44,19 @@ def vyapti(vid, antecedents, consequent, **fields):
     )
     values.update(fields)
     return Vyapti(**values)
+
+
+def hetvabhasa(hid, **fields):
+    """A declared fallacy with placeholder prose; override any field."""
+    values = dict(
+        id=hid,
+        name=f"name {hid}",
+        description=f"description {hid}",
+        detection_signature="free text",
+        correction_pattern="fix it",
+    )
+    values.update(fields)
+    return Hetvabhasa(**values)
 
 
 def knowledge_store(*rules, **fields):

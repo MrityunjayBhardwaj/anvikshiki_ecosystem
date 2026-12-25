@@ -7,17 +7,16 @@ looked for the base's padded ids (`V05`, `H03`) while the guides write `V5`,
 `H3` and `VYĀPTI 5`, so the precise signal almost never fired.
 """
 
-from types import SimpleNamespace
-
 import pytest
 
 from anvikshiki_v4.t3_compiler import _detect_hetvabhasa_refs, _detect_vyapti_refs
+from anvikshiki_v4.tests.kb_builders import hetvabhasa, vyapti
 
 
 def _v(vid, name):
-    """The matcher reads only `.name`; a full Vyapti would pin unrelated
-    required fields here (#47)."""
-    return SimpleNamespace(id=vid, name=name)
+    """A real rule with only its name chosen; the builder supplies the rest,
+    so no stand-in drifts from the model (#47)."""
+    return vyapti(vid, ["premise"], "conclusion", name=name)
 
 
 RULES = {
@@ -76,7 +75,7 @@ def test_a_word_that_merely_shares_letters_is_not_the_phrase(text):
 
 def test_fallacies_are_matched_the_same_way():
     fallacies = {
-        "H03": SimpleNamespace(id="H03", name="The Survivorship Inference")
+        "H03": hetvabhasa("H03", name="The Survivorship Inference")
     }
     assert _detect_hetvabhasa_refs("this is H3 at work", fallacies) == ["H03"]
     assert _detect_hetvabhasa_refs("**[HETVĀBHĀSA 3]**", fallacies) == ["H03"]
